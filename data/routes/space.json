@@ -1,0 +1,62 @@
+[
+  {
+    "id": "space-suborbital",
+    "mode": "space",
+    "name": "Suborbital Hop (Kármán Line)",
+    "origin": "EARTH",
+    "destination": "KÁRMÁN",
+    "distanceKm": 100,
+    "geometryType": "orbital",
+    "suggestedDurationMin": 15,
+    "band": "nearby",
+    "r1": 0.22,
+    "r2": 0.34,
+    "bodyName": "Kármán Line (100 km)",
+    "phases": ["Liftoff", "Max-Q", "MECO", "Apogee"]
+  },
+  {
+    "id": "space-leo-iss",
+    "mode": "space",
+    "name": "Earth -> ISS (Low Earth Orbit)",
+    "origin": "EARTH",
+    "destination": "ISS-LEO",
+    "distanceKm": 408,
+    "geometryType": "orbital",
+    "suggestedDurationMin": 45,
+    "band": "domestic",
+    "r1": 0.22,
+    "r2": 0.45,
+    "bodyName": "ISS / LEO (408 km)",
+    "phases": ["Liftoff", "SECO", "Phasing Orbit", "Docking"]
+  },
+  {
+    "id": "space-lunar",
+    "mode": "space",
+    "name": "LEO -> Lunar Transfer",
+    "origin": "LEO",
+    "destination": "LUNA",
+    "distanceKm": 384400,
+    "geometryType": "orbital",
+    "suggestedDurationMin": 90,
+    "band": "regional",
+    "r1": 0.25,
+    "r2": 0.72,
+    "bodyName": "Lunar Orbit",
+    "phases": ["TLI Burn", "Cislunar Coast", "Lunar Approach", "LOI Capture"]
+  },
+  {
+    "id": "space-mars",
+    "mode": "space",
+    "name": "Earth -> Mars Hohmann Transfer",
+    "origin": "EARTH",
+    "destination": "MARS",
+    "distanceKm": 78000000,
+    "geometryType": "orbital",
+    "suggestedDurationMin": 180,
+    "band": "intercontinental",
+    "r1": 0.32,
+    "r2": 0.88,
+    "bodyName": "Mars Orbit",
+    "phases": ["TMI Burn", "Heliocentric Cruise", "Mid-Course Correction", "MOI Capture"]
+  }
+]

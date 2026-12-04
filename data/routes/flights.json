@@ -1,0 +1,114 @@
+[
+  {
+    "id": "flt-cdg-lhr",
+    "name": "Paris -> London",
+    "origin": "CDG",
+    "destination": "LHR",
+    "suggestedDurationMin": 25,
+    "band": "nearby"
+  },
+  {
+    "id": "flt-hnd-itm",
+    "name": "Tokyo -> Osaka",
+    "origin": "HND",
+    "destination": "ITM",
+    "suggestedDurationMin": 25,
+    "band": "nearby"
+  },
+  {
+    "id": "flt-sfo-lax",
+    "name": "San Francisco -> Los Angeles",
+    "origin": "SFO",
+    "destination": "LAX",
+    "suggestedDurationMin": 30,
+    "band": "nearby"
+  },
+  {
+    "id": "flt-del-bom",
+    "name": "Delhi -> Mumbai",
+    "origin": "DEL",
+    "destination": "BOM",
+    "suggestedDurationMin": 45,
+    "band": "domestic"
+  },
+  {
+    "id": "flt-jfk-ord",
+    "name": "New York -> Chicago",
+    "origin": "JFK",
+    "destination": "ORD",
+    "suggestedDurationMin": 45,
+    "band": "domestic"
+  },
+  {
+    "id": "flt-syd-mel",
+    "name": "Sydney -> Melbourne",
+    "origin": "SYD",
+    "destination": "MEL",
+    "suggestedDurationMin": 35,
+    "band": "domestic"
+  },
+  {
+    "id": "flt-sin-hkg",
+    "name": "Singapore -> Hong Kong",
+    "origin": "SIN",
+    "destination": "HKG",
+    "suggestedDurationMin": 60,
+    "band": "regional"
+  },
+  {
+    "id": "flt-dxb-ist",
+    "name": "Dubai -> Istanbul",
+    "origin": "DXB",
+    "destination": "IST",
+    "suggestedDurationMin": 75,
+    "band": "regional"
+  },
+  {
+    "id": "flt-fra-rek",
+    "name": "Frankfurt -> Reykjavik",
+    "origin": "FRA",
+    "destination": "KEF",
+    "suggestedDurationMin": 60,
+    "band": "regional"
+  },
+  {
+    "id": "flt-jfk-lhr",
+    "name": "New York -> London",
+    "origin": "JFK",
+    "destination": "LHR",
+    "suggestedDurationMin": 90,
+    "band": "intercontinental"
+  },
+  {
+    "id": "flt-lhr-hnd",
+    "name": "London -> Tokyo",
+    "origin": "LHR",
+    "destination": "HND",
+    "suggestedDurationMin": 120,
+    "band": "intercontinental"
+  },
+  {
+    "id": "flt-sfo-nrt",
+    "name": "San Francisco -> Tokyo",
+    "origin": "SFO",
+    "destination": "NRT",
+    "suggestedDurationMin": 120,
+    "band": "intercontinental"
+  },
+  {
+    "id": "flt-del-lhr",
+    "name": "Delhi -> London",
+    "origin": "DEL",
+    "destination": "LHR",
+    "suggestedDurationMin": 90,
+    "band": "intercontinental"
+  },
+  {
+    "id": "flt-sin-syd",
+    "name": "Singapore -> Sydney",
+    "origin": "SIN",
+    "destination": "SYD",
+    "suggestedDurationMin": 90,
+    "band": "intercontinental"
+  }
+]
