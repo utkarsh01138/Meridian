@@ -1,89 +1,151 @@
-<script>
-  import svelteLogo from './assets/svelte.svg'
-  import viteLogo from './assets/vite.svg'
-  import heroImg from './assets/hero.png'
-  import Counter from './lib/Counter.svelte'
+<script lang="ts">
+  import { Compass, Menu } from '@lucide/svelte';
+  import { onMount } from 'svelte';
+  import ActiveHUD from './lib/components/ActiveHUD.svelte';
+  import ArrivedModal from './lib/components/ArrivedModal.svelte';
+  import BoardingRitual from './lib/components/BoardingRitual.svelte';
+  import CheckIn from './lib/components/CheckIn.svelte';
+  import Sidebar from './lib/components/Sidebar.svelte';
+  import { journey } from './lib/stores/journey.svelte';
+
+  onMount(() => {
+    void journey.init();
+  });
+
+  function handleKeydown(e: KeyboardEvent) {
+    const tag = (e.target as HTMLElement | null)?.tagName;
+    if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+
+    if (e.code === 'Space') {
+      if (
+        journey.journeyState === 'IN_TRANSIT' ||
+        journey.journeyState === 'PAUSED'
+      ) {
+        e.preventDefault();
+        void journey.togglePause();
+      }
+    } else if (e.key === 'v' || e.key === 'V') {
+      journey.toggleViewLayer();
+    } else if (e.key === 'a' || e.key === 'A') {
+      journey.sidebarOpen = !journey.sidebarOpen;
+    } else if (e.key === 'f' || e.key === 'F') {
+      if (!document.fullscreenElement) {
+        void document.documentElement.requestFullscreen?.();
+      } else {
+        void document.exitFullscreen?.();
+      }
+    }
+  }
 </script>
 
-<section id="center">
-  <div class="hero">
-    <img src={heroImg} class="base" width="170" height="179" alt="" />
-    <img src={svelteLogo} class="framework" alt="Svelte logo" />
-    <img src={viteLogo} class="vite" alt="Vite logo" />
-  </div>
-  <div>
-    <h1>Get started</h1>
-    <p>Edit <code>src/App.svelte</code> and save to test <code>HMR</code></p>
-  </div>
-  <Counter />
-</section>
+<svelte:window onkeydown={handleKeydown} />
 
-<div class="ticks"></div>
+<div class="app-shell">
+  <header class="topbar">
+    <button
+      class="menu-btn"
+      onclick={() => (journey.sidebarOpen = true)}
+      aria-label="Open Atlas and Settings"
+      title="A: Open Living Atlas & Settings"
+    >
+      <Menu size={18} />
+    </button>
 
-<section id="next-steps">
-  <div id="docs">
-    <svg class="icon" role="presentation" aria-hidden="true">
-      <use href="/icons.svg#documentation-icon"></use>
-    </svg>
-    <h2>Documentation</h2>
-    <p>Your questions, answered</p>
-    <ul>
-      <li>
-        <a href="https://vite.dev/" target="_blank" rel="noreferrer">
-          <img class="logo" src={viteLogo} alt="" />
-          Explore Vite
-        </a>
-      </li>
-      <li>
-        <a href="https://svelte.dev/" target="_blank" rel="noreferrer">
-          <img class="button-icon" src={svelteLogo} alt="" />
-          Learn more
-        </a>
-      </li>
-    </ul>
-  </div>
-  <div id="social">
-    <svg class="icon" role="presentation" aria-hidden="true">
-      <use href="/icons.svg#social-icon"></use>
-    </svg>
-    <h2>Connect with us</h2>
-    <p>Join the Vite community</p>
-    <ul>
-      <li>
-        <a href="https://github.com/vitejs/vite" target="_blank" rel="noreferrer">
-          <svg class="button-icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#github-icon"></use>
-          </svg>
-          GitHub
-        </a>
-      </li>
-      <li>
-        <a href="https://chat.vite.dev/" target="_blank" rel="noreferrer">
-          <svg class="button-icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#discord-icon"></use>
-          </svg>
-          Discord
-        </a>
-      </li>
-      <li>
-        <a href="https://x.com/vite_js" target="_blank" rel="noreferrer">
-          <svg class="button-icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#x-icon"></use>
-          </svg>
-          X.com
-        </a>
-      </li>
-      <li>
-        <a href="https://bsky.app/profile/vite.dev" target="_blank" rel="noreferrer">
-          <svg class="button-icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#bluesky-icon"></use>
-          </svg>
-          Bluesky
-        </a>
-      </li>
-    </ul>
-  </div>
-</section>
+    <div class="brand">
+      <Compass size={18} />
+      <span>MERIDIAN</span>
+    </div>
 
-<div class="ticks"></div>
-<section id="spacer"></section>
+    {#if journey.timeScale > 1}
+      <span class="dev-pill">{journey.timeScale}× DEV</span>
+    {:else}
+      <span class="hotkey-hint">Space · V · F · A</span>
+    {/if}
+  </header>
+
+  <main class="stage">
+    {#if journey.journeyState === 'IDLE'}
+      <CheckIn />
+    {:else if journey.journeyState === 'BOARDING'}
+      <BoardingRitual />
+    {:else if journey.journeyState === 'IN_TRANSIT' || journey.journeyState === 'PAUSED'}
+      <ActiveHUD />
+    {:else if journey.journeyState === 'ARRIVED' || journey.journeyState === 'LAYOVER'}
+      <ArrivedModal />
+    {/if}
+  </main>
+
+  <Sidebar />
+</div>
+
+<style>
+  .app-shell {
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.75rem 1.25rem;
+    border-bottom: 1px solid var(--border);
+    background: var(--bg-elevated);
+  }
+
+  .menu-btn {
+    background: transparent;
+    border: 1px solid var(--border);
+    color: var(--fg);
+    border-radius: 8px;
+    padding: 0.4rem 0.5rem;
+    display: inline-flex;
+    align-items: center;
+    cursor: pointer;
+  }
+
+  .brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    font-size: 0.9rem;
+    color: var(--fg);
+  }
+
+  .hotkey-hint {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.75rem;
+    color: var(--fg-muted);
+  }
+
+  .dev-pill {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.72rem;
+    font-weight: 700;
+    padding: 0.2rem 0.5rem;
+    border-radius: 6px;
+    background: var(--accent-dim);
+    color: var(--accent);
+  }
+
+  .stage {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1.5rem 1rem;
+  }
+
+  @media (max-width: 420px) {
+    .hotkey-hint {
+      display: none;
+    }
+    .stage {
+      padding: 0.75rem;
+    }
+  }
+</style>

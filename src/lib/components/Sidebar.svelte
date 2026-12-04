@@ -1,0 +1,319 @@
+<script lang="ts">
+  import { Download, Globe, Palette, Stamp, X } from '@lucide/svelte';
+  import { renderEarthCanvas } from '../../renderers/earthCanvas';
+  import { journey, type ThemeId } from '../stores/journey.svelte';
+
+  let atlasCanvas = $state<HTMLCanvasElement | null>(null);
+
+  const themes: { id: ThemeId; label: string }[] = [
+    { id: 'default', label: 'Default Dark' },
+    { id: 'radar-green', label: 'Radar Green' },
+    { id: 'amber-crt', label: 'Amber CRT' },
+    { id: 'nautical-blueprint', label: 'Nautical Blueprint' },
+    { id: 'minimal-monochrome', label: 'Minimal Monochrome' },
+  ];
+
+  const totalHours = $derived(
+    (
+      journey.sessions.reduce((acc, s) => acc + s.actualDurationMs, 0) /
+      3_600_000
+    ).toFixed(1),
+  );
+
+  const totalKm = $derived(
+    Math.round(
+      journey.sessions.reduce((acc, s) => acc + s.distanceCoveredKm, 0),
+    ),
+  );
+
+  $effect(() => {
+    if (!journey.sidebarOpen || !atlasCanvas) return;
+    void journey.completedFlightRoutes;
+    void journey.theme;
+    renderEarthCanvas(atlasCanvas, {
+      route: null,
+      progress: 0,
+      showTerminator: false,
+      atlasRoutes: journey.completedFlightRoutes,
+    });
+  });
+</script>
+
+{#if journey.sidebarOpen}
+  <div
+    class="backdrop"
+    role="presentation"
+    onclick={() => (journey.sidebarOpen = false)}
+  ></div>
+
+  <aside class="drawer" aria-label="Atlas, Passport & Settings">
+    <header class="drawer-header">
+      <div class="title-row">
+        <Globe size={18} />
+        <h2>Living Atlas &amp; Logbook</h2>
+      </div>
+      <button
+        class="icon-btn"
+        onclick={() => (journey.sidebarOpen = false)}
+        aria-label="Close sidebar"
+      >
+        <X size={18} />
+      </button>
+    </header>
+
+    <div class="stats-row">
+      <div class="stat-box">
+        <span class="val">{journey.sessions.length}</span>
+        <span class="lbl">Sessions</span>
+      </div>
+      <div class="stat-box">
+        <span class="val">{totalHours}h</span>
+        <span class="lbl">Focused</span>
+      </div>
+      <div class="stat-box">
+        <span class="val">{totalKm.toLocaleString()}</span>
+        <span class="lbl">km</span>
+      </div>
+    </div>
+
+    <div class="atlas-preview">
+      <canvas bind:this={atlasCanvas} class="atlas-canvas"></canvas>
+    </div>
+
+    <div class="drawer-section">
+      <h3><Stamp size={15} /> Passport Stamps ({journey.stamps.length})</h3>
+      {#if journey.stamps.length === 0}
+        <p class="muted">Complete a journey to earn your first stamp.</p>
+      {:else}
+        <div class="stamps-grid">
+          {#each journey.stamps as st (st.id)}
+            <div class="stamp-chip">
+              <span class="stamp-code">{st.locationCode}</span>
+              <span class="stamp-count">×{st.visitCount}</span>
+            </div>
+          {/each}
+        </div>
+      {/if}
+    </div>
+
+    <div class="drawer-section">
+      <h3><Palette size={15} /> HUD Skin</h3>
+      <div class="theme-list">
+        {#each themes as t (t.id)}
+          <button
+            class="theme-btn"
+            class:active={journey.theme === t.id}
+            onclick={() => journey.setTheme(t.id)}
+          >
+            {t.label}
+          </button>
+        {/each}
+      </div>
+    </div>
+
+    <div class="drawer-section">
+      <h3>Dev Time Scale</h3>
+      <div class="scale-row">
+        {#each [1, 60, 300] as scale (scale)}
+          <button
+            class="scale-btn"
+            class:active={journey.timeScale === scale}
+            onclick={() => journey.setTimeScale(scale)}
+          >
+            {scale}×
+          </button>
+        {/each}
+      </div>
+    </div>
+
+    <div class="drawer-section export-row">
+      <button class="export-btn" onclick={() => journey.exportCsv()}>
+        <Download size={14} />
+        Export CSV
+      </button>
+      <button class="export-btn" onclick={() => journey.exportJson()}>
+        <Download size={14} />
+        Backup JSON
+      </button>
+    </div>
+  </aside>
+{/if}
+
+<style>
+  .backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.55);
+    z-index: 40;
+  }
+
+  .drawer {
+    position: fixed;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    width: min(360px, 90vw);
+    background: var(--bg-elevated);
+    border-right: 1px solid var(--border);
+    z-index: 50;
+    padding: 1.25rem;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 1.15rem;
+  }
+
+  .drawer-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  .title-row {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    color: var(--fg);
+  }
+
+  h2 {
+    margin: 0;
+    font-size: 1.05rem;
+  }
+
+  h3 {
+    margin: 0 0 0.5rem;
+    font-size: 0.82rem;
+    color: var(--fg-muted);
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+  }
+
+  .icon-btn {
+    background: transparent;
+    border: none;
+    color: var(--fg-muted);
+    cursor: pointer;
+    padding: 0.25rem;
+  }
+
+  .stats-row {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 0.5rem;
+  }
+
+  .stat-box {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 0.55rem;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+
+  .val {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-weight: 700;
+    font-size: 1rem;
+    color: var(--fg);
+  }
+
+  .lbl {
+    font-size: 0.72rem;
+    color: var(--fg-muted);
+  }
+
+  .atlas-preview {
+    width: 100%;
+    aspect-ratio: 2 / 1;
+    border-radius: 10px;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    background: var(--map-ocean);
+  }
+
+  .atlas-canvas {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+
+  .muted {
+    margin: 0;
+    font-size: 0.82rem;
+    color: var(--fg-muted);
+  }
+
+  .stamps-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+  }
+
+  .stamp-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.25rem 0.55rem;
+    border: 1px solid var(--accent);
+    border-radius: 6px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.78rem;
+    color: var(--accent);
+  }
+
+  .stamp-count {
+    color: var(--fg-muted);
+  }
+
+  .theme-list,
+  .scale-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+  }
+
+  .theme-btn,
+  .scale-btn {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    color: var(--fg-muted);
+    padding: 0.35rem 0.65rem;
+    border-radius: 7px;
+    font-size: 0.8rem;
+    cursor: pointer;
+  }
+
+  .theme-btn.active,
+  .scale-btn.active {
+    background: var(--accent-dim);
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+
+  .export-row {
+    display: flex;
+    gap: 0.5rem;
+    margin-top: auto;
+  }
+
+  .export-btn {
+    flex: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.35rem;
+    padding: 0.55rem 0.75rem;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--bg-panel);
+    color: var(--fg);
+    font-size: 0.82rem;
+    cursor: pointer;
+  }
+</style>

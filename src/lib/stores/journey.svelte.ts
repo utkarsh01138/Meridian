@@ -1,0 +1,505 @@
+import { createJsonBackup, exportSessionsToCsv } from '../../db/export';
+import { db } from '../../db/schema';
+import {
+  clearActiveSession,
+  evaluateRecovery,
+  loadActiveSession,
+  saveActiveSession,
+} from '../../engine/recovery';
+import {
+  arriveSession,
+  beginTransit,
+  createSessionRecord,
+  getElapsedMs,
+  getProgress,
+  pauseSession,
+  resolveAbortStatus,
+  resumeSession,
+  startLayover,
+} from '../../engine/stateMachine';
+import type { TimerWorkerCommand, TimerWorkerEvent } from '../../engine/timer.worker';
+import type {
+  ActiveSessionRecord,
+  FocusSession,
+  JourneyState,
+  PassportStamp,
+  Route,
+  TransportMode,
+} from '../../engine/types';
+import { PHASE1_MODES } from '../../modes';
+import {
+  buildFlightRoute,
+  getCuratedFlightRoutes,
+  getRandomFlightRoute,
+  getSpaceMissions,
+  type SpaceMission,
+} from '../../modes/routes';
+import { webAdapter } from '../../platform/webAdapter';
+
+export type ViewLayer = 'map' | 'pure';
+export type ThemeId =
+  | 'default'
+  | 'radar-green'
+  | 'amber-crt'
+  | 'nautical-blueprint'
+  | 'minimal-monochrome';
+
+export function formatDurationMs(ms: number): string {
+  const totalSec = Math.max(0, Math.ceil(ms / 1000));
+  const hrs = Math.floor(totalSec / 3600);
+  const mins = Math.floor((totalSec % 3600) / 60);
+  const secs = totalSec % 60;
+  const pad = (n: number) => String(n).padStart(2, '0');
+  if (hrs > 0) return `${hrs}:${pad(mins)}:${pad(secs)}`;
+  return `${pad(mins)}:${pad(secs)}`;
+}
+
+class JourneyStore {
+  // Core session state
+  activeRecord = $state<ActiveSessionRecord | null>(null);
+  selectedMode = $state<TransportMode>('flight');
+  selectedRoute = $state<Route>(getCuratedFlightRoutes()[0]);
+  durationMin = $state<number>(50);
+  selectedTag = $state<string>('Coding');
+
+  // Live ticker state
+  elapsedMs = $state<number>(0);
+  remainingMs = $state<number>(50 * 60_000);
+  progress = $state<number>(0);
+  timeScale = $state<number>(1);
+
+  // Layover state
+  layoverRemainingMs = $state<number>(0);
+  private layoverInterval: ReturnType<typeof setInterval> | null = null;
+  private layoverEndAt = 0;
+
+  // UI state
+  viewLayer = $state<ViewLayer>('map');
+  theme = $state<ThemeId>('default');
+  sidebarOpen = $state<boolean>(false);
+  lastCompletedSession = $state<FocusSession | null>(null);
+
+  // Persisted history
+  sessions = $state<FocusSession[]>([]);
+  stamps = $state<PassportStamp[]>([]);
+
+  private worker: Worker | null = null;
+  private initialized = false;
+
+  journeyState: JourneyState = $derived(this.activeRecord?.state ?? 'IDLE');
+
+  completedFlightRoutes: Route[] = $derived.by(() => {
+    const curated = getCuratedFlightRoutes();
+    const byId = new Map(curated.map((r) => [r.id, r]));
+    const routes: Route[] = [];
+    for (const s of this.sessions) {
+      if (s.mode !== 'flight' || s.status !== 'arrived') continue;
+      const found = byId.get(s.routeId);
+      if (found) {
+        routes.push(found);
+      } else if (s.routeId.startsWith('flt-')) {
+        const parts = s.routeId.replace('flt-', '').split('-');
+        if (parts.length === 2) {
+          const built = buildFlightRoute(parts[0], parts[1]);
+          if (built) routes.push(built);
+        }
+      }
+    }
+    return routes;
+  });
+
+  async init(): Promise<void> {
+    if (this.initialized) return;
+    this.initialized = true;
+
+    if (typeof document !== 'undefined') {
+      document.documentElement.setAttribute('data-theme', this.theme);
+    }
+
+    await this.loadHistory();
+    this.initWorker();
+
+    const persisted = await loadActiveSession();
+    const outcome = evaluateRecovery(persisted, Date.now(), this.timeScale);
+
+    if (outcome.kind === 'resume_transit') {
+      this.restoreRouteForRecord(outcome.record);
+      this.activeRecord = outcome.record;
+      this.elapsedMs = getElapsedMs(outcome.record, Date.now(), this.timeScale);
+      this.remainingMs = Math.max(
+        0,
+        outcome.record.targetDurationMs - this.elapsedMs,
+      );
+      this.progress = outcome.progress;
+      this.postWorker({
+        type: 'START',
+        record: $state.snapshot(outcome.record),
+        timeScale: this.timeScale,
+      });
+    } else if (outcome.kind === 'resume_paused') {
+      this.restoreRouteForRecord(outcome.record);
+      this.activeRecord = outcome.record;
+      this.elapsedMs = getElapsedMs(outcome.record, Date.now(), this.timeScale);
+      this.remainingMs = Math.max(
+        0,
+        outcome.record.targetDurationMs - this.elapsedMs,
+      );
+      this.progress = outcome.progress;
+    } else if (outcome.kind === 'arrived_offline') {
+      this.restoreRouteForRecord(outcome.record);
+      this.activeRecord = outcome.record;
+      await this.handleArrival();
+    }
+  }
+
+  private initWorker(): void {
+    if (typeof Worker === 'undefined') return;
+    this.worker = new Worker(
+      new URL('../../engine/timer.worker.ts', import.meta.url),
+      { type: 'module' },
+    );
+    this.worker.onmessage = (e: MessageEvent<TimerWorkerEvent>) => {
+      const msg = e.data;
+      if (msg.type === 'TICK') {
+        this.elapsedMs = msg.elapsedMs;
+        this.remainingMs = msg.remainingMs;
+        this.progress = msg.progress;
+        void webAdapter.setWindowTitle(
+          `${formatDurationMs(msg.remainingMs)} · ${this.selectedRoute.origin} → ${this.selectedRoute.destination}`,
+        );
+      } else if (msg.type === 'ARRIVED') {
+        void this.handleArrival();
+      }
+    };
+  }
+
+  private postWorker(cmd: TimerWorkerCommand): void {
+    this.worker?.postMessage(cmd);
+  }
+
+  private restoreRouteForRecord(record: ActiveSessionRecord): void {
+    this.selectedMode = record.mode;
+    this.selectedTag = record.tag;
+    this.durationMin = Math.round(record.targetDurationMs / 60_000);
+
+    if (record.mode === 'space') {
+      const mission = getSpaceMissions().find((m) => m.id === record.routeId);
+      if (mission) this.selectedRoute = mission;
+    } else {
+      const curated = getCuratedFlightRoutes().find(
+        (r) => r.id === record.routeId,
+      );
+      if (curated) {
+        this.selectedRoute = curated;
+      } else if (record.routeId.startsWith('flt-')) {
+        const parts = record.routeId.replace('flt-', '').split('-');
+        if (parts.length === 2) {
+          const built = buildFlightRoute(parts[0], parts[1]);
+          if (built) this.selectedRoute = built;
+        }
+      }
+    }
+  }
+
+  async loadHistory(): Promise<void> {
+    this.sessions = await db.sessions.orderBy('startTimestamp').reverse().toArray();
+    this.stamps = await db.stamps.toArray();
+  }
+
+  setMode(mode: TransportMode): void {
+    this.selectedMode = mode;
+    if (mode === 'space') {
+      const missions = getSpaceMissions();
+      this.selectedRoute = missions[1] ?? missions[0];
+      this.durationMin = this.selectedRoute.suggestedDurationMin;
+    } else {
+      const flights = getCuratedFlightRoutes();
+      this.selectedRoute = flights[0];
+      this.durationMin = this.selectedRoute.suggestedDurationMin;
+    }
+  }
+
+  setRoute(route: Route, syncSuggestedDuration = false): void {
+    this.selectedRoute = route;
+    if (syncSuggestedDuration) {
+      this.durationMin = route.suggestedDurationMin;
+    }
+  }
+
+  pickRandomRoute(): void {
+    if (this.selectedMode === 'space') {
+      const missions = getSpaceMissions();
+      this.selectedRoute =
+        missions[Math.floor(Math.random() * missions.length)];
+    } else {
+      this.selectedRoute = getRandomFlightRoute();
+    }
+  }
+
+  setTheme(theme: ThemeId): void {
+    this.theme = theme;
+    if (typeof document !== 'undefined') {
+      document.documentElement.setAttribute('data-theme', theme);
+    }
+  }
+
+  setTimeScale(scale: number): void {
+    this.timeScale = Math.max(1, scale);
+    this.postWorker({ type: 'SET_TIME_SCALE', timeScale: this.timeScale });
+  }
+
+  toggleViewLayer(): void {
+    this.viewLayer = this.viewLayer === 'map' ? 'pure' : 'map';
+  }
+
+  async startJourney(skipBoarding = false): Promise<void> {
+    const modeCfg = PHASE1_MODES[this.selectedMode];
+    const nowMs = Date.now();
+    const targetDurationMs = Math.max(1, this.durationMin) * 60_000;
+
+    const record = createSessionRecord({
+      id: crypto.randomUUID(),
+      mode: this.selectedMode,
+      vehicleId: modeCfg?.defaultVehicleId ?? 'default_flight',
+      routeId: this.selectedRoute.id,
+      tag: this.selectedTag.trim() || 'Focus',
+      targetDurationMs,
+      nowMs,
+      skipBoarding,
+    });
+
+    this.activeRecord = record;
+    this.elapsedMs = 0;
+    this.remainingMs = targetDurationMs;
+    this.progress = 0;
+
+    if (skipBoarding) {
+      await saveActiveSession($state.snapshot(record));
+      this.postWorker({
+        type: 'START',
+        record: $state.snapshot(record),
+        timeScale: this.timeScale,
+      });
+    }
+  }
+
+  async completeBoarding(): Promise<void> {
+    if (!this.activeRecord || this.activeRecord.state !== 'BOARDING') return;
+    const transit = beginTransit(this.activeRecord, Date.now());
+    this.activeRecord = transit;
+    await saveActiveSession($state.snapshot(transit));
+    this.postWorker({
+      type: 'START',
+      record: $state.snapshot(transit),
+      timeScale: this.timeScale,
+    });
+  }
+
+  async togglePause(): Promise<void> {
+    if (!this.activeRecord) return;
+    if (this.activeRecord.state === 'IN_TRANSIT') {
+      const paused = pauseSession(this.activeRecord, Date.now());
+      this.activeRecord = paused;
+      this.postWorker({ type: 'UPDATE_RECORD', record: $state.snapshot(paused) });
+      await saveActiveSession($state.snapshot(paused));
+      await webAdapter.setWindowTitle('Paused · Meridian');
+    } else if (this.activeRecord.state === 'PAUSED') {
+      const resumed = resumeSession(this.activeRecord, Date.now());
+      this.activeRecord = resumed;
+      this.postWorker({ type: 'UPDATE_RECORD', record: $state.snapshot(resumed) });
+      await saveActiveSession($state.snapshot(resumed));
+    }
+  }
+
+  private async handleArrival(): Promise<void> {
+    if (!this.activeRecord || this.activeRecord.state !== 'IN_TRANSIT') return;
+    this.postWorker({ type: 'STOP' });
+
+    const arrived = arriveSession(this.activeRecord);
+    this.activeRecord = arrived;
+    this.progress = 1;
+    this.remainingMs = 0;
+
+    const session: FocusSession = {
+      id: arrived.id,
+      voyageId: arrived.voyageId,
+      mode: arrived.mode,
+      vehicleId: arrived.vehicleId,
+      routeId: arrived.routeId,
+      tag: arrived.tag,
+      startTimestamp: arrived.startTimestamp,
+      endTimestamp: Date.now(),
+      targetDurationMs: arrived.targetDurationMs,
+      actualDurationMs: arrived.targetDurationMs,
+      distanceCoveredKm: this.selectedRoute.distanceKm,
+      interruptionCount: arrived.interruptionCount,
+      status: 'arrived',
+    };
+
+    await db.sessions.put(session);
+    await this.awardPassportStamp();
+    await clearActiveSession();
+    await this.loadHistory();
+
+    this.lastCompletedSession = session;
+    await webAdapter.setWindowTitle('Arrived · Meridian');
+    await webAdapter.notify(
+      `Arrived: ${this.selectedRoute.destination}`,
+      `${this.selectedRoute.name} (${this.durationMin}m) logged.`,
+    );
+  }
+
+  private async awardPassportStamp(): Promise<void> {
+    const code = this.selectedRoute.destination;
+    const id = `stamp_${code}`;
+    const existing = await db.stamps.get(id);
+    if (existing) {
+      await db.stamps.update(id, { visitCount: existing.visitCount + 1 });
+    } else {
+      const destWp =
+        this.selectedRoute.waypoints[this.selectedRoute.waypoints.length - 1];
+      await db.stamps.put({
+        id,
+        locationCode: code,
+        locationName: destWp?.name ?? code,
+        mode: this.selectedRoute.mode,
+        firstVisitedAt: Date.now(),
+        visitCount: 1,
+      });
+    }
+  }
+
+  async abortJourney(): Promise<void> {
+    if (!this.activeRecord) return;
+    this.postWorker({ type: 'STOP' });
+
+    const nowMs = Date.now();
+    const actualMs = getElapsedMs(this.activeRecord, nowMs, this.timeScale);
+    const status = resolveAbortStatus(
+      actualMs,
+      this.activeRecord.targetDurationMs,
+    );
+    const pct = Math.min(1, actualMs / this.activeRecord.targetDurationMs);
+
+    const session: FocusSession = {
+      id: this.activeRecord.id,
+      voyageId: this.activeRecord.voyageId,
+      mode: this.activeRecord.mode,
+      vehicleId: this.activeRecord.vehicleId,
+      routeId: this.activeRecord.routeId,
+      tag: this.activeRecord.tag,
+      startTimestamp: this.activeRecord.startTimestamp,
+      endTimestamp: nowMs,
+      targetDurationMs: this.activeRecord.targetDurationMs,
+      actualDurationMs: actualMs,
+      distanceCoveredKm: Math.round(this.selectedRoute.distanceKm * pct),
+      interruptionCount: this.activeRecord.interruptionCount,
+      status,
+    };
+
+    await db.sessions.put(session);
+    await clearActiveSession();
+    await this.loadHistory();
+    this.resetToIdle();
+  }
+
+  beginLayover(minutes: number): void {
+    if (!this.activeRecord || this.activeRecord.state !== 'ARRIVED') return;
+    this.activeRecord = startLayover(this.activeRecord);
+
+    const durationMs = Math.max(1, minutes) * 60_000;
+    this.layoverEndAt = Date.now() + durationMs / this.timeScale;
+    this.layoverRemainingMs = durationMs;
+
+    this.clearLayoverTimer();
+    this.layoverInterval = setInterval(() => {
+      const remReal = Math.max(0, this.layoverEndAt - Date.now());
+      this.layoverRemainingMs = remReal * this.timeScale;
+      void webAdapter.setWindowTitle(
+        `${formatDurationMs(this.layoverRemainingMs)} · Layover`,
+      );
+      if (remReal <= 0) {
+        this.clearLayoverTimer();
+        void webAdapter.notify(
+          'Layover Complete',
+          'Ready to board your connecting leg.',
+        );
+      }
+    }, 500);
+  }
+
+  private clearLayoverTimer(): void {
+    if (this.layoverInterval !== null) {
+      clearInterval(this.layoverInterval);
+      this.layoverInterval = null;
+    }
+  }
+
+  chainConnectingLeg(): void {
+    this.clearLayoverTimer();
+    const currentDest = this.selectedRoute.destination;
+    if (this.selectedMode === 'flight') {
+      const next =
+        getCuratedFlightRoutes().find((r) => r.origin === currentDest) ??
+        getRandomFlightRoute();
+      this.selectedRoute = next;
+    } else {
+      const missions = getSpaceMissions();
+      const idx = missions.findIndex((m) => m.id === this.selectedRoute.id);
+      this.selectedRoute = missions[(idx + 1) % missions.length];
+    }
+    this.resetToIdle();
+  }
+
+  resetToIdle(): void {
+    this.clearLayoverTimer();
+    this.postWorker({ type: 'STOP' });
+    this.activeRecord = null;
+    this.lastCompletedSession = null;
+    this.elapsedMs = 0;
+    this.progress = 0;
+    this.remainingMs = this.durationMin * 60_000;
+    void webAdapter.setWindowTitle('Meridian');
+  }
+
+  async exportCsv(): Promise<void> {
+    const routesMap = new Map<string, Route>();
+    for (const r of getCuratedFlightRoutes()) routesMap.set(r.id, r);
+    for (const m of getSpaceMissions()) routesMap.set(m.id, m);
+    for (const r of this.completedFlightRoutes) routesMap.set(r.id, r);
+
+    const csv = exportSessionsToCsv(this.sessions, routesMap);
+    await webAdapter.exportData(
+      `meridian-sessions-${new Date().toISOString().slice(0, 10)}.csv`,
+      csv,
+    );
+  }
+
+  async exportJson(): Promise<void> {
+    const [voyages, tags, unlocked] = await Promise.all([
+      db.voyages.toArray(),
+      db.tags.toArray(),
+      db.unlocked.toArray(),
+    ]);
+    const json = createJsonBackup({
+      sessions: this.sessions,
+      voyages,
+      tags,
+      stamps: this.stamps,
+      unlocked,
+    });
+    await webAdapter.exportData(
+      `meridian-backup-${new Date().toISOString().slice(0, 10)}.json`,
+      json,
+    );
+  }
+
+  get activeSpaceMission(): SpaceMission | null {
+    if (this.selectedMode !== 'space') return null;
+    return (
+      getSpaceMissions().find((m) => m.id === this.selectedRoute.id) ?? null
+    );
+  }
+}
+
+export const journey = new JourneyStore();
