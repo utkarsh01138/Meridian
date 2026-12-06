@@ -75,9 +75,12 @@
 
 <style>
   .boarding-card {
+    position: relative;
+    z-index: 2;
     width: 100%;
     max-width: 440px;
-    background: var(--bg-elevated);
+    background: color-mix(in srgb, var(--bg-elevated) 88%, transparent);
+    backdrop-filter: blur(14px);
     border: 1px solid var(--border);
     border-radius: 14px;
     padding: 1.75rem;
@@ -86,6 +89,7 @@
     align-items: center;
     text-align: center;
     gap: 1rem;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
   }
 
   .eyebrow {

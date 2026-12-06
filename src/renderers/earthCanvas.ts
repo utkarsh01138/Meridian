@@ -22,6 +22,7 @@ export interface EarthRenderOptions {
   atlasRoutes?: Route[];
   mapStyle?: MapStyle;
   frameMode?: FrameMode;
+  zoomMultiplier?: number;
   onTileLoad?: () => void;
 }
 
@@ -87,10 +88,12 @@ function computeViewport(
   route: Route | null,
   progress: number,
   frameMode: FrameMode,
+  zoomMultiplier: number,
   width: number,
   height: number,
 ): Viewport {
   const aspect = width / Math.max(1, height);
+  const zMult = Math.max(0.25, Math.min(8, zoomMultiplier));
 
   if (frameMode === 'world' || !route || route.waypoints.length < 2) {
     // Full world Mercator centered
@@ -108,10 +111,10 @@ function computeViewport(
     const cur = slerpGreatCircle(origin, dest, Math.min(1, Math.max(0, progress)));
     const cx = lonToMercX(cur.lon);
     const cy = latToMercY(cur.lat);
-    const spanX = 0.09; // Regional flight-tracker zoom (~32 deg lon)
+    const spanX = Math.min(0.6, Math.max(0.008, 0.035 / zMult));
     const spanY = spanX / aspect;
     const clampedCy = Math.max(spanY / 2, Math.min(1 - spanY / 2, cy));
-    const zoom = Math.max(4, Math.min(8, Math.round(Math.log2((width / 256) * (1 / spanX)))));
+    const zoom = Math.max(4, Math.min(10, Math.round(Math.log2((width / 256) * (1 / spanX)))));
     return {
       minX: cx - spanX / 2,
       maxX: cx + spanX / 2,
@@ -146,8 +149,8 @@ function computeViewport(
   const padW = rawW * 0.45;
   const padH = rawH * 0.45;
 
-  let spanX = rawW + padW * 2;
-  let spanY = rawH + padH * 2;
+  let spanX = (rawW + padW * 2) / zMult;
+  let spanY = (rawH + padH * 2) / zMult;
 
   if (spanX / spanY > aspect) {
     spanY = spanX / aspect;
@@ -375,7 +378,14 @@ export function renderEarthCanvas(
 
   const frameMode = options.frameMode ?? 'framed';
   const mapStyle = options.mapStyle ?? 'satellite';
-  const vp = computeViewport(options.route, options.progress, frameMode, width, height);
+  const vp = computeViewport(
+    options.route,
+    options.progress,
+    frameMode,
+    options.zoomMultiplier ?? 1,
+    width,
+    height,
+  );
 
   // 1. Ocean background
   ctx.fillStyle = colors.mapOcean;

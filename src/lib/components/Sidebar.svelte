@@ -5,6 +5,8 @@
 
   let atlasCanvas = $state<HTMLCanvasElement | null>(null);
   let confirmWipe = $state(false);
+  const flightStamps = $derived(journey.stamps.filter((s) => s.mode === 'flight'));
+  const spaceStamps = $derived(journey.stamps.filter((s) => s.mode === 'space'));
 
   const themes: { id: ThemeId; label: string }[] = [
     { id: 'default', label: 'Default Dark' },
@@ -99,18 +101,36 @@
     </div>
 
     <div class="drawer-section">
-      <h3><Stamp size={15} /> Passport Stamps ({journey.stamps.length})</h3>
+      <h3><Stamp size={15} /> Collectibles ({journey.stamps.length})</h3>
       {#if journey.stamps.length === 0}
-        <p class="muted">Complete a journey to earn your first stamp.</p>
+        <p class="muted">Complete a journey to earn your first stamp or patch.</p>
       {:else}
-        <div class="stamps-grid">
-          {#each journey.stamps as st (st.id)}
-            <div class="stamp-chip">
-              <span class="stamp-code">{st.locationCode}</span>
-              <span class="stamp-count">×{st.visitCount}</span>
+        {#if flightStamps.length > 0}
+          <div class="collectible-group">
+            <span class="group-lbl">Flight · Passport Stamps</span>
+            <div class="stamps-grid">
+              {#each flightStamps as st (st.id)}
+                <div class="stamp-chip">
+                  <span class="stamp-code">{st.locationCode}</span>
+                  <span class="stamp-count">×{st.visitCount}</span>
+                </div>
+              {/each}
             </div>
-          {/each}
-        </div>
+          </div>
+        {/if}
+        {#if spaceStamps.length > 0}
+          <div class="collectible-group">
+            <span class="group-lbl">Space · Mission Patches</span>
+            <div class="stamps-grid">
+              {#each spaceStamps as st (st.id)}
+                <div class="stamp-chip patch">
+                  <span class="stamp-code">{st.locationCode}</span>
+                  <span class="stamp-count">×{st.visitCount}</span>
+                </div>
+              {/each}
+            </div>
+          </div>
+        {/if}
       {/if}
     </div>
 
@@ -370,6 +390,24 @@
     display: flex;
     flex-wrap: wrap;
     gap: 0.4rem;
+  }
+
+  .collectible-group {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    margin-bottom: 0.6rem;
+  }
+
+  .group-lbl {
+    font-size: 0.72rem;
+    color: var(--fg-muted);
+  }
+
+  .stamp-chip.patch {
+    border-style: dashed;
+    border-color: var(--mode-space);
+    color: var(--mode-space);
   }
 
   .stamp-chip {

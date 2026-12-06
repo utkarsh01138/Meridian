@@ -18,6 +18,7 @@
 
   const showBackdropCanvas = $derived(
     journey.journeyState === 'IDLE' ||
+      journey.journeyState === 'BOARDING' ||
       journey.journeyState === 'ARRIVED' ||
       journey.journeyState === 'LAYOVER',
   );
@@ -26,6 +27,7 @@
     if (!bgCanvas || !showBackdropCanvas) return;
     const isArrived =
       journey.journeyState === 'ARRIVED' || journey.journeyState === 'LAYOVER';
+    const isBoarding = journey.journeyState === 'BOARDING';
     if (journey.selectedMode === 'space') {
       renderSpaceCanvas(bgCanvas, {
         mission: journey.activeSpaceMission,
@@ -35,7 +37,7 @@
       renderEarthCanvas(bgCanvas, {
         route: journey.selectedRoute,
         progress: isArrived ? 1 : 0,
-        frameMode: isArrived ? 'framed' : 'world',
+        frameMode: isArrived || isBoarding ? 'framed' : 'world',
         mapStyle: journey.mapStyle,
         atlasRoutes: journey.showAtlasOnMap ? journey.completedFlightRoutes : [],
         onTileLoad: () => drawIdleBg(),

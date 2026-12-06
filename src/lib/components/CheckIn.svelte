@@ -1,6 +1,12 @@
 <script lang="ts">
   import { Eye, Plane, Rocket, Shuffle, Zap, Play } from '@lucide/svelte';
   import {
+    CONTINENTS,
+    getContinentForCountry,
+    getCountryName,
+    type Continent,
+  } from '../../modes/geoRegions';
+  import {
     buildFlightRoute,
     getAirports,
     getCuratedFlightRoutes,
@@ -15,6 +21,8 @@
   let routeMode = $state<'curated' | 'custom'>('curated');
   let customOrigin = $state('DEL');
   let customDest = $state('LHR');
+  let destContinent = $state<Continent>('Europe');
+  let destCountry = $state('GB');
   let customError = $state('');
 
   const originLocked = $derived(
@@ -29,6 +37,24 @@
     originLocked
       ? curatedFlights.filter((r) => r.origin === originLocked)
       : curatedFlights,
+  );
+
+  const countriesInContinent = $derived.by(() => {
+    const codes = new Set<string>();
+    for (const a of airports) {
+      if (getContinentForCountry(a.country) === destContinent) {
+        codes.add(a.country);
+      }
+    }
+    return Array.from(codes)
+      .map((code) => ({ code, name: getCountryName(code) }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  });
+
+  const airportsInCountry = $derived(
+    airports
+      .filter((a) => a.country === destCountry)
+      .sort((a, b) => a.city.localeCompare(b.city)),
   );
 
   const durationPresets = [15, 25, 45, 60, 90, 120];
@@ -129,33 +155,79 @@
     </div>
 
     {#if journey.selectedMode === 'flight' && (routeMode === 'custom' || (originLocked && availableFlights.length === 0))}
-      <div class="custom-iata-row">
-        <input
-          class="iata-input"
-          list="iata-airports"
-          maxlength="3"
-          value={originLocked ?? customOrigin}
-          disabled={originLocked !== null}
-          oninput={(e) => (customOrigin = (e.currentTarget as HTMLInputElement).value)}
-          placeholder="DEL"
-          aria-label="Origin IATA"
-        />
-        <span class="arrow">→</span>
-        <input
-          class="iata-input"
-          list="iata-airports"
-          maxlength="3"
-          bind:value={customDest}
-          placeholder="LHR"
-          aria-label="Destination IATA"
-        />
-        <button class="secondary-btn" onclick={applyCustomFlight}>Set Route</button>
+      <div class="custom-picker">
+        <div class="region-row">
+          <select
+            class="select-input compact"
+            value={destContinent}
+            onchange={(e) => {
+              destContinent = (e.currentTarget as HTMLSelectElement).value as Continent;
+              const firstCountry = countriesInContinent[0]?.code;
+              if (firstCountry) {
+                destCountry = firstCountry;
+                const firstApt = airports.find((a) => a.country === firstCountry);
+                if (firstApt) customDest = firstApt.iata;
+              }
+            }}
+            aria-label="Destination Continent"
+          >
+            {#each CONTINENTS as c (c)}
+              <option value={c}>{c}</option>
+            {/each}
+          </select>
+
+          <select
+            class="select-input compact"
+            value={destCountry}
+            onchange={(e) => {
+              destCountry = (e.currentTarget as HTMLSelectElement).value;
+              const firstApt = airports.find((a) => a.country === destCountry);
+              if (firstApt) customDest = firstApt.iata;
+            }}
+            aria-label="Destination Country"
+          >
+            {#each countriesInContinent as c (c.code)}
+              <option value={c.code}>{c.name}</option>
+            {/each}
+          </select>
+        </div>
+
+        <select
+          class="select-input"
+          value={customDest}
+          onchange={(e) => {
+            customDest = (e.currentTarget as HTMLSelectElement).value;
+            applyCustomFlight();
+          }}
+          aria-label="Destination Airport"
+        >
+          {#each airportsInCountry as a (a.iata)}
+            <option value={a.iata}>{a.city} ({a.iata}) — {a.name}</option>
+          {/each}
+        </select>
+
+        <div class="custom-iata-row">
+          <input
+            class="iata-input"
+            maxlength="3"
+            value={originLocked ?? customOrigin}
+            disabled={originLocked !== null}
+            oninput={(e) => (customOrigin = (e.currentTarget as HTMLInputElement).value.toUpperCase())}
+            placeholder="DEL"
+            aria-label="Origin IATA"
+          />
+          <span class="arrow">→</span>
+          <input
+            class="iata-input"
+            maxlength="3"
+            bind:value={customDest}
+            oninput={(e) => (customDest = (e.currentTarget as HTMLInputElement).value.toUpperCase())}
+            placeholder="LHR"
+            aria-label="Destination IATA"
+          />
+          <button class="secondary-btn" onclick={applyCustomFlight}>Set Route</button>
+        </div>
       </div>
-      <datalist id="iata-airports">
-        {#each airports as a (a.iata)}
-          <option value={a.iata}>{a.city} — {a.name}</option>
-        {/each}
-      </datalist>
       {#if customError}
         <p class="error-text">{customError}</p>
       {/if}
@@ -426,6 +498,23 @@
     width: 100%;
   }
 
+  .custom-picker {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+  }
+
+  .region-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.45rem;
+  }
+
+  .select-input.compact {
+    padding: 0.45rem 0.6rem;
+    font-size: 0.84rem;
+  }
+
   .custom-iata-row {
     display: flex;
     align-items: center;
@@ -436,7 +525,7 @@
     width: 5.5rem;
     text-transform: uppercase;
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-    text-align: center;
+    text-align: left;
   }
 
   .mini-num-input {

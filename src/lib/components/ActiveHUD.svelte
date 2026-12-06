@@ -9,6 +9,8 @@
     Play,
     Scan,
     Square,
+    ZoomIn,
+    ZoomOut,
   } from '@lucide/svelte';
   import { hohmannTransferPoint, slerpGreatCircle } from '../../engine/pathMath';
   import { renderEarthCanvas } from '../../renderers/earthCanvas';
@@ -95,6 +97,7 @@
         atlasRoutes: journey.showAtlasOnMap ? journey.completedFlightRoutes : [],
         mapStyle: journey.mapStyle,
         frameMode: journey.frameMode,
+        zoomMultiplier: journey.zoomMultiplier,
         onTileLoad: () => draw(),
       });
     }
@@ -107,9 +110,17 @@
     void journey.viewLayer;
     void journey.mapStyle;
     void journey.frameMode;
+    void journey.zoomMultiplier;
     void journey.showAtlasOnMap;
     draw();
   });
+
+  function handleWheel(e: WheelEvent) {
+    if (journey.selectedMode !== 'flight' || journey.frameMode === 'world') return;
+    e.preventDefault();
+    if (e.deltaY < 0) journey.zoomIn();
+    else journey.zoomOut();
+  }
 
   $effect(() => {
     if (!canvasEl) return;
@@ -130,7 +141,7 @@
 
 <section class="hud-shell" class:pure={journey.viewLayer === 'pure'}>
   {#if journey.viewLayer === 'map'}
-    <div class="canvas-wrap">
+    <div class="canvas-wrap" onwheel={handleWheel}>
       <canvas bind:this={canvasEl} class="telemetry-canvas"></canvas>
       {#if isPaused}
         <div class="paused-badge">PAUSED</div>
@@ -240,6 +251,25 @@
           <Layers size={15} />
           {journey.mapStyle === 'satellite' ? 'Sat' : 'Vec'}
         </button>
+
+        {#if journey.frameMode !== 'world'}
+          <button
+            class="ctrl-btn hide-mini"
+            onclick={() => journey.zoomIn()}
+            title="Zoom In"
+            aria-label="Zoom In"
+          >
+            <ZoomIn size={15} />
+          </button>
+          <button
+            class="ctrl-btn hide-mini"
+            onclick={() => journey.zoomOut()}
+            title="Zoom Out"
+            aria-label="Zoom Out"
+          >
+            <ZoomOut size={15} />
+          </button>
+        {/if}
       {/if}
 
       <button
@@ -265,7 +295,7 @@
 <style>
   .hud-shell {
     width: 100%;
-    max-width: 980px;
+    max-width: min(1320px, 96vw);
     display: flex;
     flex-direction: column;
     gap: 0.85rem;
@@ -278,8 +308,8 @@
   .canvas-wrap {
     position: relative;
     width: 100%;
-    aspect-ratio: 16 / 9;
-    min-height: 220px;
+    height: min(68vh, 720px);
+    min-height: 260px;
     background: var(--map-ocean);
     border: 1px solid var(--border);
     border-radius: 14px;
