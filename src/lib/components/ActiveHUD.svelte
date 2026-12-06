@@ -218,14 +218,17 @@
         <button
           class="ctrl-btn hide-mini"
           onclick={() => journey.toggleFrameMode()}
-          title="Toggle Route Framing vs World View"
+          title="Cycle Camera: Frame Route → Track Vehicle → World"
         >
           {#if journey.frameMode === 'framed'}
-            <Globe size={15} />
-            World
-          {:else}
             <Scan size={15} />
             Frame
+          {:else if journey.frameMode === 'follow'}
+            <Scan size={15} />
+            Track
+          {:else}
+            <Globe size={15} />
+            World
           {/if}
         </button>
 

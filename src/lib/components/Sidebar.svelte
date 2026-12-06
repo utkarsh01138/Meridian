@@ -74,8 +74,23 @@
         <span class="lbl">Focused</span>
       </div>
       <div class="stat-box">
-        <span class="val">{totalKm.toLocaleString()}</span>
-        <span class="lbl">km</span>
+        <span class="val">{journey.currentLocationCode ?? '—'}</span>
+        <span class="lbl">Location</span>
+      </div>
+    </div>
+
+    <div class="mode-stats">
+      <div class="mode-stat-line">
+        <span>Flight</span>
+        <span>
+          {journey.statsByMode.flight.hours.toFixed(1)}h · {Math.round(journey.statsByMode.flight.km).toLocaleString()} km
+        </span>
+      </div>
+      <div class="mode-stat-line">
+        <span>Space</span>
+        <span>
+          {journey.statsByMode.space.hours.toFixed(1)}h · {Math.round(journey.statsByMode.space.km).toLocaleString()} km
+        </span>
       </div>
     </div>
 
@@ -171,6 +186,31 @@
     </div>
 
     <div class="drawer-section">
+      <h3>Travel Rules</h3>
+      <div class="theme-list">
+        <button
+          class="theme-btn"
+          class:active={journey.continuousTravel}
+          onclick={() => {
+            journey.continuousTravel = !journey.continuousTravel;
+            journey.syncOriginToCurrentLocation();
+          }}
+          title="Lock next trip origin to your current arrival location"
+        >
+          Continuous (A→B→C): {journey.continuousTravel ? 'On' : 'Off'}
+        </button>
+        <button
+          class="theme-btn"
+          class:active={journey.realisticScaling}
+          onclick={() => journey.setRealisticScaling(!journey.realisticScaling)}
+          title="Lock duration to realistic route distance & speed"
+        >
+          {journey.realisticScaling ? 'Realistic Duration' : 'Scaled Duration'}
+        </button>
+      </div>
+    </div>
+
+    <div class="drawer-section">
       <h3>Dev Time Scale</h3>
       <div class="scale-row">
         {#each TIME_SCALES as scale (scale)}
@@ -263,6 +303,24 @@
     display: grid;
     grid-template-columns: repeat(3, 1fr);
     gap: 0.5rem;
+  }
+
+  .mode-stats {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    padding: 0.5rem 0.7rem;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.76rem;
+    color: var(--fg-muted);
+  }
+
+  .mode-stat-line {
+    display: flex;
+    justify-content: space-between;
   }
 
   .stat-box {

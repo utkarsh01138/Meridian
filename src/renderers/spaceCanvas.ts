@@ -7,6 +7,46 @@ export interface SpaceRenderOptions {
   progress: number;
 }
 
+function drawStarfield(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+): void {
+  // Subtle deep-space radial nebula glow
+  const grad = ctx.createRadialGradient(
+    width * 0.5,
+    height * 0.5,
+    10,
+    width * 0.5,
+    height * 0.5,
+    Math.max(width, height) * 0.65,
+  );
+  grad.addColorStop(0, 'rgba(139, 92, 246, 0.12)');
+  grad.addColorStop(0.5, 'rgba(30, 58, 138, 0.06)');
+  grad.addColorStop(1, 'rgba(2, 4, 10, 0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, width, height);
+
+  // Deterministic pseudo-random starfield so stars never flicker on redraw
+  let seed = 42197;
+  const rand = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+
+  const count = 140;
+  for (let i = 0; i < count; i++) {
+    const x = rand() * width;
+    const y = rand() * height;
+    const r = rand() < 0.85 ? 0.9 : 1.6;
+    const alpha = 0.25 + rand() * 0.65;
+    ctx.fillStyle = `rgba(226, 232, 255, ${alpha.toFixed(2)})`;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
 export function renderSpaceCanvas(
   canvas: HTMLCanvasElement,
   options: SpaceRenderOptions,
@@ -16,9 +56,10 @@ export function renderSpaceCanvas(
   const { ctx, width, height } = prep;
   const colors = readThemeColors(canvas);
 
-  // 1. Deep space background
-  ctx.fillStyle = colors.mapOcean;
+  // 1. Deep space background + procedural starfield
+  ctx.fillStyle = '#04060e';
   ctx.fillRect(0, 0, width, height);
+  drawStarfield(ctx, width, height);
 
   const cx = width / 2;
   const cy = height / 2;

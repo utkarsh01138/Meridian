@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Plane, Rocket, Shuffle, Zap, Play } from '@lucide/svelte';
+  import { Eye, Plane, Rocket, Shuffle, Zap, Play } from '@lucide/svelte';
   import {
     buildFlightRoute,
     getAirports,
@@ -17,12 +17,27 @@
   let customDest = $state('LHR');
   let customError = $state('');
 
+  const originLocked = $derived(
+    journey.continuousTravel &&
+      journey.selectedMode === 'flight' &&
+      journey.currentLocationCode !== null
+      ? journey.currentLocationCode
+      : null,
+  );
+
+  const availableFlights = $derived(
+    originLocked
+      ? curatedFlights.filter((r) => r.origin === originLocked)
+      : curatedFlights,
+  );
+
   const durationPresets = [15, 25, 45, 60, 90, 120];
   const tagPresets = ['Coding', 'Study', 'Reading', 'Writing', 'Research'];
 
   function applyCustomFlight() {
     customError = '';
-    const built = buildFlightRoute(customOrigin, customDest, journey.durationMin);
+    const orig = originLocked ?? customOrigin;
+    const built = buildFlightRoute(orig, customDest, journey.durationMin);
     if (!built) {
       customError = 'Enter two distinct valid 3-letter IATA codes (e.g. DEL -> LHR).';
       return;
@@ -34,10 +49,25 @@
 <section class="checkin-card">
   <header class="checkin-header">
     <div>
-      <span class="eyebrow">FLIGHT PLAN &amp; DISPATCH</span>
+      <span class="eyebrow">
+        {#if originLocked}
+          CURRENT LOCATION · {originLocked}
+        {:else}
+          FLIGHT PLAN &amp; DISPATCH
+        {/if}
+      </span>
       <h1>New Focus Journey</h1>
     </div>
-    <div class="mode-pills" role="tablist" aria-label="Travel Mode">
+    <div class="header-right">
+      <button
+        class="text-btn"
+        onclick={() => (journey.exploreAtlasOnly = true)}
+        title="Hide dispatch to view full map"
+      >
+        <Eye size={14} />
+        View Map
+      </button>
+      <div class="mode-pills" role="tablist" aria-label="Travel Mode">
       <button
         class="mode-pill"
         class:active={journey.selectedMode === 'flight'}
@@ -60,6 +90,7 @@
         <Rocket size={16} />
         Space
       </button>
+    </div>
     </div>
   </header>
 
@@ -97,13 +128,15 @@
       </div>
     </div>
 
-    {#if journey.selectedMode === 'flight' && routeMode === 'custom'}
+    {#if journey.selectedMode === 'flight' && (routeMode === 'custom' || (originLocked && availableFlights.length === 0))}
       <div class="custom-iata-row">
         <input
           class="iata-input"
           list="iata-airports"
           maxlength="3"
-          bind:value={customOrigin}
+          value={originLocked ?? customOrigin}
+          disabled={originLocked !== null}
+          oninput={(e) => (customOrigin = (e.currentTarget as HTMLInputElement).value)}
           placeholder="DEL"
           aria-label="Origin IATA"
         />
@@ -131,17 +164,22 @@
         class="select-input"
         value={journey.selectedRoute.id}
         onchange={(e) => {
-          const found = curatedFlights.find(
+          const found = availableFlights.find(
             (r) => r.id === (e.currentTarget as HTMLSelectElement).value,
           );
           if (found) journey.setRoute(found, true);
         }}
       >
-        {#each curatedFlights as r (r.id)}
+        {#each availableFlights as r (r.id)}
           <option value={r.id}>
             {r.origin} → {r.destination} · {r.name} ({r.distanceKm.toLocaleString()} km · {r.band})
           </option>
         {/each}
+        {#if !availableFlights.some((r) => r.id === journey.selectedRoute.id)}
+          <option value={journey.selectedRoute.id}>
+            {journey.selectedRoute.origin} → {journey.selectedRoute.destination} · {journey.selectedRoute.name} ({journey.selectedRoute.distanceKm.toLocaleString()} km)
+          </option>
+        {/if}
       </select>
     {:else}
       <select
@@ -178,12 +216,18 @@
 
   <div class="section-block">
     <div class="label-row">
-      <span class="field-label">Duration (minutes)</span>
+      <span class="field-label">
+        Duration (minutes)
+        {#if journey.realisticScaling}
+          · <em>Distance-Locked</em>
+        {/if}
+      </span>
       <input
         type="number"
         min="1"
         max="360"
         class="mini-num-input"
+        disabled={journey.realisticScaling}
         bind:value={journey.durationMin}
         aria-label="Custom duration in minutes"
       />
@@ -192,6 +236,7 @@
       {#each durationPresets as min (min)}
         <button
           class="chip"
+          disabled={journey.realisticScaling}
           class:active={journey.durationMin === min}
           onclick={() => (journey.durationMin = min)}
         >
@@ -278,6 +323,13 @@
     font-size: 1.35rem;
     font-weight: 600;
     color: var(--fg);
+  }
+
+  .header-right {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-wrap: wrap;
   }
 
   .mode-pills {

@@ -16,18 +16,26 @@
     void journey.init();
   });
 
+  const showBackdropCanvas = $derived(
+    journey.journeyState === 'IDLE' ||
+      journey.journeyState === 'ARRIVED' ||
+      journey.journeyState === 'LAYOVER',
+  );
+
   function drawIdleBg() {
-    if (!bgCanvas || journey.journeyState !== 'IDLE') return;
+    if (!bgCanvas || !showBackdropCanvas) return;
+    const isArrived =
+      journey.journeyState === 'ARRIVED' || journey.journeyState === 'LAYOVER';
     if (journey.selectedMode === 'space') {
       renderSpaceCanvas(bgCanvas, {
         mission: journey.activeSpaceMission,
-        progress: 0,
+        progress: isArrived ? 1 : 0,
       });
     } else {
       renderEarthCanvas(bgCanvas, {
         route: journey.selectedRoute,
-        progress: 0,
-        frameMode: 'world',
+        progress: isArrived ? 1 : 0,
+        frameMode: isArrived ? 'framed' : 'world',
         mapStyle: journey.mapStyle,
         atlasRoutes: journey.showAtlasOnMap ? journey.completedFlightRoutes : [],
         onTileLoad: () => drawIdleBg(),
@@ -104,9 +112,25 @@
   </header>
 
   <main class="stage">
+    {#if showBackdropCanvas}
+      <canvas
+        bind:this={bgCanvas}
+        class="idle-bg-canvas"
+        class:full-view={journey.exploreAtlasOnly && journey.journeyState === 'IDLE'}
+      ></canvas>
+    {/if}
+
     {#if journey.journeyState === 'IDLE'}
-      <canvas bind:this={bgCanvas} class="idle-bg-canvas"></canvas>
-      <CheckIn />
+      {#if journey.exploreAtlasOnly}
+        <button
+          class="floating-dispatch-btn"
+          onclick={() => (journey.exploreAtlasOnly = false)}
+        >
+          Show Dispatch
+        </button>
+      {:else}
+        <CheckIn />
+      {/if}
     {:else if journey.journeyState === 'BOARDING'}
       <BoardingRitual />
     {:else if journey.journeyState === 'IN_TRANSIT' || journey.journeyState === 'PAUSED'}
@@ -188,8 +212,31 @@
     inset: 0;
     width: 100%;
     height: 100%;
-    opacity: 0.32;
+    opacity: 0.36;
     pointer-events: none;
+    transition: opacity 0.25s ease;
+  }
+
+  .idle-bg-canvas.full-view {
+    opacity: 1;
+  }
+
+  .floating-dispatch-btn {
+    position: fixed;
+    bottom: 1.5rem;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 10;
+    padding: 0.65rem 1.25rem;
+    border-radius: 999px;
+    border: 1px solid var(--accent);
+    background: color-mix(in srgb, var(--bg-elevated) 90%, transparent);
+    backdrop-filter: blur(10px);
+    color: var(--accent);
+    font-weight: 600;
+    font-size: 0.9rem;
+    cursor: pointer;
+    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
   }
 
   @media (max-width: 420px) {

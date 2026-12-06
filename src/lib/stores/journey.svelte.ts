@@ -29,6 +29,7 @@ import type {
 import { PHASE1_MODES } from '../../modes';
 import {
   buildFlightRoute,
+  getAirports,
   getCuratedFlightRoutes,
   getRandomFlightRoute,
   getSpaceMissions,
@@ -76,12 +77,15 @@ class JourneyStore {
   private layoverInterval: ReturnType<typeof setInterval> | null = null;
   private layoverEndAt = 0;
 
-  // UI state
+  // UI & Travel preferences
   viewLayer = $state<ViewLayer>('map');
   theme = $state<ThemeId>('default');
   mapStyle = $state<MapStyle>('satellite');
   frameMode = $state<FrameMode>('framed');
   showAtlasOnMap = $state<boolean>(true);
+  continuousTravel = $state<boolean>(true);
+  realisticScaling = $state<boolean>(false);
+  exploreAtlasOnly = $state<boolean>(false);
   sidebarOpen = $state<boolean>(false);
   lastCompletedSession = $state<FocusSession | null>(null);
 
@@ -93,6 +97,33 @@ class JourneyStore {
   private initialized = false;
 
   journeyState: JourneyState = $derived(this.activeRecord?.state ?? 'IDLE');
+
+  /** Current Earth airport IATA code derived from the latest arrived Earth session */
+  currentLocationCode: string | null = $derived.by(() => {
+    for (const s of this.sessions) {
+      if (s.mode === 'space' || s.status !== 'arrived') continue;
+      const parts = s.routeId.replace('flt-', '').split('-');
+      if (parts.length === 2) return parts[1].toUpperCase();
+    }
+    return null;
+  });
+
+  /** Mode-specific hours & distance totals for fair comparison */
+  statsByMode = $derived.by(() => {
+    const out: Record<TransportMode, { hours: number; km: number; count: number }> = {
+      flight: { hours: 0, km: 0, count: 0 },
+      space: { hours: 0, km: 0, count: 0 },
+      train: { hours: 0, km: 0, count: 0 },
+      ship: { hours: 0, km: 0, count: 0 },
+      car: { hours: 0, km: 0, count: 0 },
+    };
+    for (const s of this.sessions) {
+      out[s.mode].hours += s.actualDurationMs / 3_600_000;
+      out[s.mode].km += s.distanceCoveredKm;
+      out[s.mode].count += 1;
+    }
+    return out;
+  });
 
   completedFlightRoutes: Route[] = $derived.by(() => {
     const curated = getCuratedFlightRoutes();
@@ -124,6 +155,7 @@ class JourneyStore {
 
     await this.loadHistory();
     this.initWorker();
+    this.syncOriginToCurrentLocation();
 
     const persisted = await loadActiveSession();
     const outcome = evaluateRecovery(persisted, Date.now(), this.timeScale);
@@ -212,22 +244,51 @@ class JourneyStore {
     this.stamps = await db.stamps.toArray();
   }
 
+  computeRealisticDurationMin(route: Route): number {
+    if (route.mode === 'space') {
+      return route.suggestedDurationMin;
+    }
+    // Commercial jet ~880 km/h + 15 min climb/descent buffer
+    return Math.max(20, Math.round((route.distanceKm / 880) * 60 + 15));
+  }
+
   setMode(mode: TransportMode): void {
     this.selectedMode = mode;
     if (mode === 'space') {
       const missions = getSpaceMissions();
       this.selectedRoute = missions[1] ?? missions[0];
-      this.durationMin = this.selectedRoute.suggestedDurationMin;
+      this.durationMin = this.realisticScaling
+        ? this.computeRealisticDurationMin(this.selectedRoute)
+        : this.selectedRoute.suggestedDurationMin;
     } else {
+      const originLock =
+        this.continuousTravel && this.currentLocationCode
+          ? this.currentLocationCode
+          : null;
       const flights = getCuratedFlightRoutes();
-      this.selectedRoute = flights[0];
-      this.durationMin = this.selectedRoute.suggestedDurationMin;
+      const matching = originLock
+        ? flights.find((r) => r.origin === originLock)
+        : flights[0];
+      if (matching) {
+        this.selectedRoute = matching;
+      } else if (originLock) {
+        const dest = originLock === 'LHR' ? 'JFK' : 'LHR';
+        this.selectedRoute =
+          buildFlightRoute(originLock, dest) ?? flights[0];
+      } else {
+        this.selectedRoute = flights[0];
+      }
+      this.durationMin = this.realisticScaling
+        ? this.computeRealisticDurationMin(this.selectedRoute)
+        : this.selectedRoute.suggestedDurationMin;
     }
   }
 
   setRoute(route: Route, syncSuggestedDuration = false): void {
     this.selectedRoute = route;
-    if (syncSuggestedDuration) {
+    if (this.realisticScaling) {
+      this.durationMin = this.computeRealisticDurationMin(route);
+    } else if (syncSuggestedDuration) {
       this.durationMin = route.suggestedDurationMin;
     }
   }
@@ -237,23 +298,54 @@ class JourneyStore {
       const missions = getSpaceMissions();
       this.selectedRoute =
         missions[Math.floor(Math.random() * missions.length)];
+      if (this.realisticScaling) {
+        this.durationMin = this.computeRealisticDurationMin(this.selectedRoute);
+      }
       return;
     }
 
+    const originLock =
+      this.continuousTravel && this.currentLocationCode
+        ? this.currentLocationCode
+        : null;
+
+    if (originLock) {
+      const airports = getAirports().filter((a) => a.iata !== originLock);
+      const candidates = airports
+        .map((a) => buildFlightRoute(originLock, a.iata))
+        .filter((r): r is Route => r !== null);
+
+      const filtered = matchDuration
+        ? candidates.filter(
+            (r) =>
+              Math.abs(this.computeRealisticDurationMin(r) - this.durationMin) <= 35,
+          )
+        : candidates;
+
+      const pool = filtered.length > 0 ? filtered : candidates;
+      if (pool.length > 0) {
+        const picked = pool[Math.floor(Math.random() * pool.length)];
+        this.setRoute(picked, false);
+        return;
+      }
+    }
+
     const curated = getCuratedFlightRoutes();
-    if (matchDuration) {
+    if (matchDuration && !this.realisticScaling) {
       const matching = curated.filter(
         (r) =>
           Math.abs(r.suggestedDurationMin - this.durationMin) <= 25 &&
           r.id !== this.selectedRoute.id,
       );
       if (matching.length > 0) {
-        this.selectedRoute =
-          matching[Math.floor(Math.random() * matching.length)];
+        this.setRoute(
+          matching[Math.floor(Math.random() * matching.length)],
+          false,
+        );
         return;
       }
     }
-    this.selectedRoute = getRandomFlightRoute();
+    this.setRoute(getRandomFlightRoute(), this.realisticScaling);
   }
 
   async clearHistory(): Promise<void> {
@@ -263,11 +355,20 @@ class JourneyStore {
   }
 
   toggleFrameMode(): void {
-    this.frameMode = this.frameMode === 'framed' ? 'world' : 'framed';
+    if (this.frameMode === 'framed') this.frameMode = 'follow';
+    else if (this.frameMode === 'follow') this.frameMode = 'world';
+    else this.frameMode = 'framed';
   }
 
   toggleMapStyle(): void {
     this.mapStyle = this.mapStyle === 'satellite' ? 'vector' : 'satellite';
+  }
+
+  setRealisticScaling(enabled: boolean): void {
+    this.realisticScaling = enabled;
+    if (enabled) {
+      this.durationMin = this.computeRealisticDurationMin(this.selectedRoute);
+    }
   }
 
   setTheme(theme: ThemeId): void {
@@ -485,6 +586,20 @@ class JourneyStore {
     this.resetToIdle();
   }
 
+  syncOriginToCurrentLocation(): void {
+    if (this.selectedMode !== 'flight' || !this.continuousTravel) return;
+    const loc = this.currentLocationCode;
+    if (!loc || this.selectedRoute.origin === loc) return;
+    const curated = getCuratedFlightRoutes().find((r) => r.origin === loc);
+    if (curated) {
+      this.setRoute(curated, true);
+    } else {
+      const fallbackDest = loc === 'LHR' ? 'JFK' : 'LHR';
+      const built = buildFlightRoute(loc, fallbackDest);
+      if (built) this.setRoute(built, true);
+    }
+  }
+
   resetToIdle(): void {
     this.clearLayoverTimer();
     this.postWorker({ type: 'STOP' });
@@ -492,6 +607,7 @@ class JourneyStore {
     this.lastCompletedSession = null;
     this.elapsedMs = 0;
     this.progress = 0;
+    this.syncOriginToCurrentLocation();
     this.remainingMs = this.durationMin * 60_000;
     void webAdapter.setWindowTitle('Meridian');
   }

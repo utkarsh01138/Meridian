@@ -12,7 +12,7 @@ import type { Route, Waypoint } from '../engine/types';
 import { prepareCanvas, readThemeColors } from './themeColors';
 
 export type MapStyle = 'satellite' | 'vector';
-export type FrameMode = 'framed' | 'world';
+export type FrameMode = 'follow' | 'framed' | 'world';
 
 export interface EarthRenderOptions {
   route: Route | null;
@@ -85,6 +85,7 @@ interface Viewport {
 
 function computeViewport(
   route: Route | null,
+  progress: number,
   frameMode: FrameMode,
   width: number,
   height: number,
@@ -102,6 +103,24 @@ function computeViewport(
 
   const origin = route.waypoints[0];
   const dest = route.waypoints[route.waypoints.length - 1];
+
+  if (frameMode === 'follow') {
+    const cur = slerpGreatCircle(origin, dest, Math.min(1, Math.max(0, progress)));
+    const cx = lonToMercX(cur.lon);
+    const cy = latToMercY(cur.lat);
+    const spanX = 0.09; // Regional flight-tracker zoom (~32 deg lon)
+    const spanY = spanX / aspect;
+    const clampedCy = Math.max(spanY / 2, Math.min(1 - spanY / 2, cy));
+    const zoom = Math.max(4, Math.min(8, Math.round(Math.log2((width / 256) * (1 / spanX)))));
+    return {
+      minX: cx - spanX / 2,
+      maxX: cx + spanX / 2,
+      minY: clampedCy - spanY / 2,
+      maxY: clampedCy + spanY / 2,
+      zoom,
+    };
+  }
+
   const arc = sampleGreatCircle(origin, dest, 48);
 
   let minX = Infinity;
@@ -356,7 +375,7 @@ export function renderEarthCanvas(
 
   const frameMode = options.frameMode ?? 'framed';
   const mapStyle = options.mapStyle ?? 'satellite';
-  const vp = computeViewport(options.route, frameMode, width, height);
+  const vp = computeViewport(options.route, options.progress, frameMode, width, height);
 
   // 1. Ocean background
   ctx.fillStyle = colors.mapOcean;
