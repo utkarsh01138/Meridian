@@ -14,12 +14,13 @@
   } from '@lucide/svelte';
   import { hohmannTransferPoint, slerpGreatCircle } from '../../engine/pathMath';
   import { renderEarthCanvas } from '../../renderers/earthCanvas';
+  import { MapInteractionController } from '../../renderers/mapInteraction';
   import { renderSpaceCanvas } from '../../renderers/spaceCanvas';
   import { formatDurationMs, journey } from '../stores/journey.svelte';
 
   let canvasEl = $state<HTMLCanvasElement | null>(null);
   let dragging = $state(false);
-  let lastPointer = { x: 0, y: 0 };
+  const mapCtrl = new MapInteractionController();
 
   const isPaused = $derived(journey.journeyState === 'PAUSED');
   const pctText = $derived(`${Math.round(journey.progress * 100)}%`);
@@ -122,35 +123,22 @@
 
   function handleWheel(e: WheelEvent) {
     if (journey.selectedMode !== 'flight') return;
-    e.preventDefault();
-    if (e.deltaY < 0) journey.zoomIn();
-    else journey.zoomOut();
+    mapCtrl.onWheel(e, journey);
   }
 
   function handlePointerDown(e: PointerEvent) {
     if (journey.selectedMode !== 'flight') return;
-    dragging = true;
-    lastPointer = { x: e.clientX, y: e.clientY };
-    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    mapCtrl.onPointerDown(e);
+    dragging = mapCtrl.isDragging;
   }
 
   function handlePointerMove(e: PointerEvent) {
-    if (!dragging || !canvasEl) return;
-    const rect = canvasEl.getBoundingClientRect();
-    const dxPx = e.clientX - lastPointer.x;
-    const dyPx = e.clientY - lastPointer.y;
-    lastPointer = { x: e.clientX, y: e.clientY };
-
-    // Scale drag speed to current zoom level
-    const sens = 1 / (Math.max(1, rect.width) * journey.zoomMultiplier * 1.4);
-    journey.panX -= dxPx * sens;
-    journey.panY -= dyPx * sens;
+    mapCtrl.onPointerMove(e, canvasEl, journey);
   }
 
   function handlePointerUp(e: PointerEvent) {
-    if (!dragging) return;
-    dragging = false;
-    (e.currentTarget as HTMLElement).releasePointerCapture?.(e.pointerId);
+    mapCtrl.onPointerUp(e);
+    dragging = mapCtrl.isDragging;
   }
 
   $effect(() => {

@@ -9,11 +9,12 @@
   import { journey } from './lib/stores/journey.svelte';
   import { getAirportByIata, getReachableAirports } from './modes/routes';
   import { renderEarthCanvas, type ReachPreview } from './renderers/earthCanvas';
+  import { MapInteractionController } from './renderers/mapInteraction';
   import { renderSpaceCanvas } from './renderers/spaceCanvas';
 
   let bgCanvas = $state<HTMLCanvasElement | null>(null);
   let bgDragging = $state(false);
-  let bgLastPointer = { x: 0, y: 0 };
+  const bgCtrl = new MapInteractionController();
 
   onMount(() => {
     void journey.init();
@@ -105,33 +106,22 @@
 
   function handleBgWheel(e: WheelEvent) {
     if (!journey.exploreAtlasOnly || journey.selectedMode !== 'flight') return;
-    e.preventDefault();
-    if (e.deltaY < 0) journey.zoomIn();
-    else journey.zoomOut();
+    bgCtrl.onWheel(e, journey);
   }
 
   function handleBgPointerDown(e: PointerEvent) {
     if (!journey.exploreAtlasOnly || journey.selectedMode !== 'flight') return;
-    bgDragging = true;
-    bgLastPointer = { x: e.clientX, y: e.clientY };
-    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    bgCtrl.onPointerDown(e);
+    bgDragging = bgCtrl.isDragging;
   }
 
   function handleBgPointerMove(e: PointerEvent) {
-    if (!bgDragging || !bgCanvas) return;
-    const rect = bgCanvas.getBoundingClientRect();
-    const dxPx = e.clientX - bgLastPointer.x;
-    const dyPx = e.clientY - bgLastPointer.y;
-    bgLastPointer = { x: e.clientX, y: e.clientY };
-    const sens = 1 / (Math.max(1, rect.width) * journey.zoomMultiplier * 1.4);
-    journey.panX -= dxPx * sens;
-    journey.panY -= dyPx * sens;
+    bgCtrl.onPointerMove(e, bgCanvas, journey);
   }
 
   function handleBgPointerUp(e: PointerEvent) {
-    if (!bgDragging) return;
-    bgDragging = false;
-    (e.currentTarget as HTMLElement).releasePointerCapture?.(e.pointerId);
+    bgCtrl.onPointerUp(e);
+    bgDragging = bgCtrl.isDragging;
   }
 
   $effect(() => {
