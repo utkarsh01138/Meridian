@@ -58,10 +58,13 @@
             0,
             Math.round(((journey.rangeMinMin - 15) / 60) * 880),
           );
-          const maxKm = Math.max(
-            400,
-            Math.round(((journey.rangeMaxMin - 15) / 60) * 880),
-          );
+          const maxKm =
+            journey.rangeMaxMin >= 1200
+              ? 20050
+              : Math.max(
+                  400,
+                  Math.round(((journey.rangeMaxMin - 15) / 60) * 880),
+                );
           reachPreview = {
             origin: { lat: originApt.lat, lon: originApt.lon },
             minKm,

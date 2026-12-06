@@ -166,12 +166,15 @@
       role="application"
       aria-label="Interactive Map Viewport"
       onwheel={handleWheel}
-      onpointerdown={handlePointerDown}
-      onpointermove={handlePointerMove}
-      onpointerup={handlePointerUp}
-      onpointercancel={handlePointerUp}
     >
-      <canvas bind:this={canvasEl} class="telemetry-canvas"></canvas>
+      <canvas
+        bind:this={canvasEl}
+        class="telemetry-canvas"
+        onpointerdown={handlePointerDown}
+        onpointermove={handlePointerMove}
+        onpointerup={handlePointerUp}
+        onpointercancel={handlePointerUp}
+      ></canvas>
 
       {#if journey.selectedMode === 'flight'}
         <div class="map-overlay-controls">

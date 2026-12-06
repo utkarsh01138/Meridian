@@ -206,64 +206,67 @@
           Mission
         {/if}
       </span>
-      <button
-        class="random-btn"
-        onclick={handleRandomClick}
-        title="Fill a random destination"
-      >
-        <Shuffle size={14} />
-        Random
-      </button>
-    </div>
-
-    {#if journey.selectedMode === 'flight'}
-      <div class="range-box">
-        <div class="range-header">
+      <div class="label-actions">
+        {#if journey.selectedMode === 'flight'}
           <button
             class="filter-toggle"
             class:active={journey.timeFilterEnabled}
             onclick={() =>
               (journey.timeFilterEnabled = !journey.timeFilterEnabled)}
           >
-            {journey.timeFilterEnabled ? 'Time Window: On' : 'Time Window: Off (All)'}
+            {journey.timeFilterEnabled ? 'Time Window: On' : 'Time Window: Off'}
           </button>
-          {#if journey.timeFilterEnabled}
+        {/if}
+        <button
+          class="random-btn"
+          onclick={handleRandomClick}
+          title="Fill a random destination"
+        >
+          <Shuffle size={14} />
+          Random
+        </button>
+      </div>
+    </div>
+
+    {#if journey.selectedMode === 'flight'}
+      {#if journey.timeFilterEnabled}
+        <div class="range-box">
+          <div class="range-header">
+            <span>Flight Time Window</span>
             <span class="range-val">
-              {formatMins(journey.rangeMinMin)} – {formatMins(journey.rangeMaxMin)}
+              {formatMins(journey.rangeMinMin)} – {journey.rangeMaxMin >= 1200 ? '20h+ (Global)' : formatMins(journey.rangeMaxMin)}
               ({candidateAirports.length})
             </span>
-          {/if}
-        </div>
+          </div>
 
-        {#if journey.timeFilterEnabled}
           <div class="dual-slider">
             <input
               type="range"
               min="15"
-              max="600"
-              step="5"
+              max="1200"
+              step="15"
               value={journey.rangeMinMin}
               oninput={(e) => {
                 const v = Number((e.currentTarget as HTMLInputElement).value);
-                journey.rangeMinMin = Math.min(v, journey.rangeMaxMin - 5);
+                journey.rangeMinMin = Math.min(v, journey.rangeMaxMin - 15);
               }}
               aria-label="Minimum flight time"
             />
             <input
               type="range"
               min="15"
-              max="600"
-              step="5"
+              max="1200"
+              step="15"
               value={journey.rangeMaxMin}
               oninput={(e) => {
                 const v = Number((e.currentTarget as HTMLInputElement).value);
-                journey.rangeMaxMin = Math.max(v, journey.rangeMinMin + 5);
+                journey.rangeMaxMin = Math.max(v, journey.rangeMinMin + 15);
               }}
               aria-label="Maximum flight time"
             />
           </div>
-        {/if}
-      </div>
+        </div>
+      {/if}
 
       <div class="custom-picker">
         <div class="search-wrap">
@@ -348,7 +351,7 @@
           >
             {#each airportsInCountry as a (a.iata)}
               <option value={a.iata}>
-                {a.city} ({a.iata}) · {formatMins(a.durationMin)} — {a.name}
+                {a.city} ({a.iata}) · {formatMins(a.durationMin)}
               </option>
             {/each}
           </select>
@@ -593,6 +596,12 @@
     color: var(--fg);
   }
 
+  .label-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+  }
+
   .random-btn {
     display: inline-flex;
     align-items: center;
@@ -735,11 +744,31 @@
     color: var(--fg);
     border-radius: 8px;
     padding: 0.55rem 0.75rem;
-    font-size: 0.9rem;
+    font-size: 0.88rem;
+    transition: border-color 0.15s ease;
   }
 
   .select-input {
     width: 100%;
+    appearance: none;
+    -webkit-appearance: none;
+    padding-right: 2rem;
+    cursor: pointer;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%238b9bb4' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 0.65rem center;
+  }
+
+  .select-input:focus,
+  .iata-input:focus,
+  .tag-input:focus {
+    outline: none;
+    border-color: var(--accent);
+  }
+
+  .select-input option {
+    background: var(--bg-elevated);
+    color: var(--fg);
   }
 
   .custom-picker {

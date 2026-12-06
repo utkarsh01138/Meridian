@@ -370,7 +370,6 @@ function drawDayNightTerminator(
   const decl = toRadians(sun.lat);
   if (Math.abs(decl) < 1e-4) return;
 
-  const nightPoleLat = sun.lat >= 0 ? -MAX_MERC_LAT : MAX_MERC_LAT;
   const steps = 120;
   const vpMinLon = vp.minX * 360 - 180;
   const vpMaxLon = vp.maxX * 360 - 180;
@@ -388,9 +387,10 @@ function drawDayNightTerminator(
     else ctx.lineTo(px, py);
   }
 
-  const [, poleY] = projectToViewport(vpMaxLon, nightPoleLat, vp, width, height);
-  ctx.lineTo(width, poleY);
-  ctx.lineTo(0, poleY);
+  // Extend well past the top or bottom edge of the canvas regardless of panOffset
+  const edgeY = sun.lat >= 0 ? height * 3 : -height * 2;
+  ctx.lineTo(width + 20, edgeY);
+  ctx.lineTo(-20, edgeY);
   ctx.closePath();
   ctx.fill();
   ctx.restore();
