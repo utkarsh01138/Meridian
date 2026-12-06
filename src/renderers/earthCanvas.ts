@@ -439,15 +439,15 @@ export function renderEarthCanvas(
       ctx.fillStyle = 'rgba(5, 10, 20, 0.25)';
       ctx.fillRect(0, 0, width, height);
 
-      // Real geographic & city labels overlay
+      // Real geographic boundaries & place labels overlay (Esri companion layer, no API key)
       drawTileLayer(
         ctx,
         vp,
         width,
         height,
-        'carto-labels',
+        'esri-labels',
         (z, x, y) =>
-          `https://basemaps.cartocdn.com/dark_only_labels/${z}/${x}/${y}.png`,
+          `https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/${z}/${y}/${x}`,
         options.onTileLoad,
       );
     }
