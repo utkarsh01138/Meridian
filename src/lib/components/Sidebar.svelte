@@ -136,18 +136,19 @@
 
     <div class="drawer-section">
       <h3><Palette size={15} /> HUD Skin</h3>
-      <div class="skin-grid">
+      <select
+        class="skin-select"
+        value={journey.theme}
+        onchange={(e) =>
+          journey.setTheme(
+            (e.currentTarget as HTMLSelectElement).value as ThemeId,
+          )}
+        aria-label="HUD Skin"
+      >
         {#each themes as t (t.id)}
-          <button
-            class="skin-btn"
-            class:active={journey.theme === t.id}
-            onclick={() => journey.setTheme(t.id)}
-          >
-            <span class="swatch" style:background={t.dot}></span>
-            <span>{t.label}</span>
-          </button>
+          <option value={t.id}>{t.label}</option>
         {/each}
-      </div>
+      </select>
     </div>
 
     <div class="drawer-section">
@@ -506,38 +507,15 @@
     color: var(--accent);
   }
 
-  .skin-grid {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 0.4rem;
-  }
-
-  .skin-btn {
-    display: flex;
-    align-items: center;
-    gap: 0.45rem;
+  .skin-select {
+    width: 100%;
     background: var(--bg);
     border: 1px solid var(--border);
-    color: var(--fg-muted);
-    padding: 0.42rem 0.6rem;
+    color: var(--fg);
     border-radius: 8px;
-    font-size: 0.78rem;
+    padding: 0.5rem 0.7rem;
+    font-size: 0.84rem;
     cursor: pointer;
-    text-align: left;
-  }
-
-  .skin-btn.active {
-    background: var(--accent-dim);
-    border-color: var(--accent);
-    color: var(--accent);
-    font-weight: 600;
-  }
-
-  .swatch {
-    width: 10px;
-    height: 10px;
-    border-radius: 50%;
-    flex-shrink: 0;
   }
 
   .segmented {

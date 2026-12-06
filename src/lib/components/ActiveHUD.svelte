@@ -2,12 +2,9 @@
   import {
     Eye,
     EyeOff,
-    Globe,
-    Layers,
     Maximize2,
     Pause,
     Play,
-    Scan,
     Square,
     Volume2,
     VolumeX,
@@ -145,6 +142,65 @@
   {#if journey.viewLayer === 'map'}
     <div class="canvas-wrap" onwheel={handleWheel}>
       <canvas bind:this={canvasEl} class="telemetry-canvas"></canvas>
+
+      {#if journey.selectedMode === 'flight'}
+        <div class="map-overlay-controls">
+          <div class="cam-segmented" role="group" aria-label="Camera Mode">
+            <button
+              class="cam-btn"
+              class:active={journey.frameMode === 'framed'}
+              onclick={() => {
+                journey.frameMode = 'framed';
+                journey.zoomMultiplier = 1;
+              }}
+            >
+              Route
+            </button>
+            <button
+              class="cam-btn"
+              class:active={journey.frameMode === 'follow'}
+              onclick={() => {
+                journey.frameMode = 'follow';
+                journey.zoomMultiplier = 1;
+              }}
+            >
+              Track
+            </button>
+            <button
+              class="cam-btn"
+              class:active={journey.frameMode === 'world'}
+              onclick={() => {
+                journey.frameMode = 'world';
+                journey.zoomMultiplier = 1;
+              }}
+            >
+              Globe
+            </button>
+          </div>
+
+          {#if journey.frameMode !== 'world'}
+            <div class="zoom-group">
+              <button
+                class="map-icon-btn"
+                onclick={() => journey.zoomIn()}
+                title="Zoom In"
+                aria-label="Zoom In"
+              >
+                <ZoomIn size={14} />
+              </button>
+              <button
+                class="map-icon-btn"
+                onclick={() => journey.zoomOut()}
+                title="Zoom Out"
+                aria-label="Zoom Out"
+              >
+                <ZoomOut size={14} />
+              </button>
+            </div>
+          {/if}
+        </div>
+      {/if}
+
       {#if isPaused}
         <div class="paused-badge">PAUSED</div>
       {/if}
@@ -249,53 +305,6 @@
         {/if}
       </button>
 
-      {#if journey.selectedMode === 'flight' && journey.viewLayer === 'map'}
-        <button
-          class="ctrl-btn hide-mini"
-          onclick={() => journey.toggleFrameMode()}
-          title="Cycle Camera: Frame Route → Track Vehicle → World"
-        >
-          {#if journey.frameMode === 'framed'}
-            <Scan size={15} />
-            Frame
-          {:else if journey.frameMode === 'follow'}
-            <Scan size={15} />
-            Track
-          {:else}
-            <Globe size={15} />
-            World
-          {/if}
-        </button>
-
-        <button
-          class="ctrl-btn hide-mini"
-          onclick={() => journey.toggleMapStyle()}
-          title="Toggle Satellite vs Vector Map"
-        >
-          <Layers size={15} />
-          {journey.mapStyle === 'satellite' ? 'Sat' : 'Vec'}
-        </button>
-
-        {#if journey.frameMode !== 'world'}
-          <button
-            class="ctrl-btn hide-mini"
-            onclick={() => journey.zoomIn()}
-            title="Zoom In"
-            aria-label="Zoom In"
-          >
-            <ZoomIn size={15} />
-          </button>
-          <button
-            class="ctrl-btn hide-mini"
-            onclick={() => journey.zoomOut()}
-            title="Zoom Out"
-            aria-label="Zoom Out"
-          >
-            <ZoomOut size={15} />
-          </button>
-        {/if}
-      {/if}
-
       <button
         class="ctrl-btn hide-mini"
         onclick={toggleFullscreen}
@@ -359,6 +368,61 @@
     font-size: 0.75rem;
     font-weight: 700;
     letter-spacing: 0.08em;
+  }
+
+  .map-overlay-controls {
+    position: absolute;
+    top: 0.75rem;
+    left: 0.75rem;
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    z-index: 5;
+  }
+
+  .cam-segmented,
+  .zoom-group {
+    display: flex;
+    align-items: center;
+    background: rgba(11, 15, 23, 0.78);
+    backdrop-filter: blur(8px);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 2px;
+    gap: 2px;
+  }
+
+  .cam-btn {
+    background: transparent;
+    border: none;
+    color: var(--fg-muted);
+    padding: 0.28rem 0.55rem;
+    border-radius: 6px;
+    font-size: 0.75rem;
+    font-weight: 500;
+    cursor: pointer;
+  }
+
+  .cam-btn.active {
+    background: var(--accent-dim);
+    color: var(--accent);
+    font-weight: 600;
+  }
+
+  .map-icon-btn {
+    background: transparent;
+    border: none;
+    color: var(--fg-muted);
+    padding: 0.28rem 0.4rem;
+    border-radius: 6px;
+    display: inline-flex;
+    align-items: center;
+    cursor: pointer;
+  }
+
+  .map-icon-btn:hover,
+  .cam-btn:hover {
+    color: var(--fg);
   }
 
   .hud-bar {
