@@ -98,8 +98,8 @@ class JourneyStore {
   continuousTravel = $state<boolean>(true);
   exploreAtlasOnly = $state<boolean>(false);
   rangeMinMin = $state<number>(20);
-  rangeMaxMin = $state<number>(90);
-  idleTimeFilterActive = $state<boolean>(true);
+  rangeMaxMin = $state<number>(120);
+  timeFilterEnabled = $state<boolean>(true);
   sidebarOpen = $state<boolean>(false);
   lastCompletedSession = $state<FocusSession | null>(null);
 
@@ -284,15 +284,22 @@ class JourneyStore {
         ? flights.find((r) => r.origin === originLock)
         : flights[0];
       if (matching) {
-        this.selectedRoute = matching;
+        this.setRoute(matching);
       } else if (originLock) {
-        const dest = originLock === 'LHR' ? 'JFK' : 'LHR';
-        this.selectedRoute =
-          buildFlightRoute(originLock, dest) ?? flights[0];
+        const reachable = getReachableAirports(
+          originLock,
+          this.rangeMinMin,
+          this.rangeMaxMin,
+        );
+        if (reachable.length > 0) {
+          this.setRoute(reachable[0].route);
+        } else {
+          const dest = originLock === 'LHR' ? 'JFK' : 'LHR';
+          this.setRoute(buildFlightRoute(originLock, dest) ?? flights[0]);
+        }
       } else {
-        this.selectedRoute = flights[0];
+        this.setRoute(flights[0]);
       }
-      this.durationMin = this.computeRealisticDurationMin(this.selectedRoute);
     }
   }
 
@@ -313,11 +320,13 @@ class JourneyStore {
         ? this.currentLocationCode
         : this.selectedRoute.origin;
 
-    const inRange = getReachableAirports(
-      origin,
-      this.rangeMinMin,
-      this.rangeMaxMin,
-    ).filter((d) => d.route.id !== this.selectedRoute.id);
+    const inRange = this.timeFilterEnabled
+      ? getReachableAirports(
+          origin,
+          this.rangeMinMin,
+          this.rangeMaxMin,
+        ).filter((d) => d.route.id !== this.selectedRoute.id)
+      : [];
 
     if (inRange.length > 0) {
       const picked = inRange[Math.floor(Math.random() * inRange.length)];
@@ -667,11 +676,20 @@ class JourneyStore {
     const curated = getCuratedFlightRoutes().find((r) => r.origin === loc);
     if (curated) {
       this.setRoute(curated);
-    } else {
-      const fallbackDest = loc === 'LHR' ? 'JFK' : 'LHR';
-      const built = buildFlightRoute(loc, fallbackDest);
-      if (built) this.setRoute(built);
+      return;
     }
+    const reachable = getReachableAirports(
+      loc,
+      this.rangeMinMin,
+      this.rangeMaxMin,
+    );
+    if (reachable.length > 0) {
+      this.setRoute(reachable[0].route);
+      return;
+    }
+    const fallbackDest = loc === 'LHR' ? 'JFK' : 'LHR';
+    const built = buildFlightRoute(loc, fallbackDest);
+    if (built) this.setRoute(built);
   }
 
   resetToIdle(): void {

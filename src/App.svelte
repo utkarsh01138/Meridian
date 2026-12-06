@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Compass, Menu } from '@lucide/svelte';
+  import { Compass, Crosshair, Menu, ZoomIn, ZoomOut } from '@lucide/svelte';
   import { onMount } from 'svelte';
   import ActiveHUD from './lib/components/ActiveHUD.svelte';
   import ArrivedModal from './lib/components/ArrivedModal.svelte';
@@ -12,6 +12,8 @@
   import { renderSpaceCanvas } from './renderers/spaceCanvas';
 
   let bgCanvas = $state<HTMLCanvasElement | null>(null);
+  let bgDragging = $state(false);
+  let bgLastPointer = { x: 0, y: 0 };
 
   onMount(() => {
     void journey.init();
@@ -38,8 +40,7 @@
       let reachPreview: ReachPreview | null = null;
       if (
         journey.journeyState === 'IDLE' &&
-        !journey.exploreAtlasOnly &&
-        journey.idleTimeFilterActive
+        journey.timeFilterEnabled
       ) {
         const originCode =
           journey.continuousTravel && journey.currentLocationCode
@@ -94,13 +95,44 @@
     void journey.showAtlasOnMap;
     void journey.rangeMinMin;
     void journey.rangeMaxMin;
-    void journey.idleTimeFilterActive;
+    void journey.timeFilterEnabled;
     void journey.exploreAtlasOnly;
     void journey.zoomMultiplier;
     void journey.panX;
     void journey.panY;
     drawIdleBg();
   });
+
+  function handleBgWheel(e: WheelEvent) {
+    if (!journey.exploreAtlasOnly || journey.selectedMode !== 'flight') return;
+    e.preventDefault();
+    if (e.deltaY < 0) journey.zoomIn();
+    else journey.zoomOut();
+  }
+
+  function handleBgPointerDown(e: PointerEvent) {
+    if (!journey.exploreAtlasOnly || journey.selectedMode !== 'flight') return;
+    bgDragging = true;
+    bgLastPointer = { x: e.clientX, y: e.clientY };
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+  }
+
+  function handleBgPointerMove(e: PointerEvent) {
+    if (!bgDragging || !bgCanvas) return;
+    const rect = bgCanvas.getBoundingClientRect();
+    const dxPx = e.clientX - bgLastPointer.x;
+    const dyPx = e.clientY - bgLastPointer.y;
+    bgLastPointer = { x: e.clientX, y: e.clientY };
+    const sens = 1 / (Math.max(1, rect.width) * journey.zoomMultiplier * 1.4);
+    journey.panX -= dxPx * sens;
+    journey.panY -= dyPx * sens;
+  }
+
+  function handleBgPointerUp(e: PointerEvent) {
+    if (!bgDragging) return;
+    bgDragging = false;
+    (e.currentTarget as HTMLElement).releasePointerCapture?.(e.pointerId);
+  }
 
   $effect(() => {
     if (!bgCanvas) return;
@@ -168,17 +200,54 @@
         bind:this={bgCanvas}
         class="idle-bg-canvas"
         class:full-view={journey.exploreAtlasOnly && journey.journeyState === 'IDLE'}
+        class:dragging={bgDragging}
+        onwheel={handleBgWheel}
+        onpointerdown={handleBgPointerDown}
+        onpointermove={handleBgPointerMove}
+        onpointerup={handleBgPointerUp}
+        onpointercancel={handleBgPointerUp}
       ></canvas>
     {/if}
 
     {#if journey.journeyState === 'IDLE'}
       {#if journey.exploreAtlasOnly}
-        <button
-          class="floating-dispatch-btn"
-          onclick={() => (journey.exploreAtlasOnly = false)}
-        >
-          Show Dispatch
-        </button>
+        <div class="explore-controls">
+          <button
+            class="explore-icon-btn"
+            onclick={() => journey.zoomIn()}
+            title="Zoom In"
+            aria-label="Zoom In"
+          >
+            <ZoomIn size={16} />
+          </button>
+          <button
+            class="explore-icon-btn"
+            onclick={() => journey.zoomOut()}
+            title="Zoom Out"
+            aria-label="Zoom Out"
+          >
+            <ZoomOut size={16} />
+          </button>
+          {#if journey.panX !== 0 || journey.panY !== 0 || journey.zoomMultiplier !== 1}
+            <button
+              class="explore-icon-btn"
+              onclick={() => journey.resetCamera()}
+              title="Recenter"
+              aria-label="Recenter"
+            >
+              <Crosshair size={16} />
+            </button>
+          {/if}
+          <button
+            class="floating-dispatch-btn"
+            onclick={() => {
+              journey.resetCamera();
+              journey.exploreAtlasOnly = false;
+            }}
+          >
+            Show Dispatch
+          </button>
+        </div>
       {:else}
         <CheckIn />
       {/if}
@@ -270,24 +339,57 @@
 
   .idle-bg-canvas.full-view {
     opacity: 1;
+    pointer-events: auto;
+    cursor: grab;
+    touch-action: none;
   }
 
-  .floating-dispatch-btn {
+  .idle-bg-canvas.full-view.dragging {
+    cursor: grabbing;
+  }
+
+  .explore-controls {
     position: fixed;
     bottom: 1.5rem;
     left: 50%;
     transform: translateX(-50%);
     z-index: 10;
-    padding: 0.65rem 1.25rem;
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.35rem;
     border-radius: 999px;
-    border: 1px solid var(--accent);
+    border: 1px solid var(--border);
     background: color-mix(in srgb, var(--bg-elevated) 90%, transparent);
     backdrop-filter: blur(10px);
+    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+  }
+
+  .explore-icon-btn {
+    background: transparent;
+    border: none;
+    color: var(--fg-muted);
+    padding: 0.45rem;
+    border-radius: 999px;
+    display: inline-flex;
+    align-items: center;
+    cursor: pointer;
+  }
+
+  .explore-icon-btn:hover {
+    color: var(--fg);
+    background: var(--bg-panel);
+  }
+
+  .floating-dispatch-btn {
+    padding: 0.45rem 1.05rem;
+    border-radius: 999px;
+    border: 1px solid var(--accent);
+    background: var(--accent-dim);
     color: var(--accent);
     font-weight: 600;
-    font-size: 0.9rem;
+    font-size: 0.86rem;
     cursor: pointer;
-    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
   }
 
   @media (max-width: 420px) {

@@ -8,6 +8,7 @@
   } from '../../modes/geoRegions';
   import {
     buildFlightRoute,
+    computeFlightDurationMin,
     getAirportByIata,
     getAirports,
     getReachableAirports,
@@ -17,11 +18,10 @@
   import { journey } from '../stores/journey.svelte';
 
   const spaceMissions = getSpaceMissions();
-  const airports = getAirports();
+  const allAirports = getAirports();
 
-  let routeMode = $state<'time' | 'custom'>('time');
   let customOrigin = $state('DEL');
-  let customDest = $state('LHR');
+  let customDest = $state(journey.selectedRoute.destination);
   let searchQuery = $state('');
   let destContinent = $state<Continent>('Europe');
   let destCountry = $state('GB');
@@ -38,7 +38,7 @@
   const activeOrigin = $derived(originLocked ?? journey.selectedRoute.origin);
 
   const reachableFlights = $derived(
-    journey.selectedMode === 'flight'
+    journey.selectedMode === 'flight' && journey.timeFilterEnabled
       ? getReachableAirports(
           activeOrigin,
           journey.rangeMinMin,
@@ -47,15 +47,37 @@
       : [],
   );
 
-  const searchResults = $derived(
-    searchQuery.trim().length >= 1
-      ? searchAirports(searchQuery, activeOrigin, 25)
-      : [],
-  );
+  const candidateAirports = $derived.by(() => {
+    if (journey.selectedMode !== 'flight') return [];
+    if (journey.timeFilterEnabled) {
+      return reachableFlights.map((r) => ({
+        ...r.airport,
+        durationMin: r.durationMin,
+      }));
+    }
+    const originApt = getAirportByIata(activeOrigin);
+    return allAirports
+      .filter((a) => a.iata !== activeOrigin)
+      .map((a) => {
+        const built = originApt ? buildFlightRoute(activeOrigin, a.iata) : null;
+        return {
+          ...a,
+          durationMin: built ? computeFlightDurationMin(built.distanceKm) : 60,
+        };
+      });
+  });
+
+  const availableContinents = $derived.by(() => {
+    const set = new Set<Continent>();
+    for (const a of candidateAirports) {
+      set.add(getContinentForCountry(a.country));
+    }
+    return CONTINENTS.filter((c) => set.has(c));
+  });
 
   const countriesInContinent = $derived.by(() => {
     const codes = new Set<string>();
-    for (const a of airports) {
+    for (const a of candidateAirports) {
       if (getContinentForCountry(a.country) === destContinent) {
         codes.add(a.country);
       }
@@ -66,13 +88,27 @@
   });
 
   const airportsInCountry = $derived(
-    airports
-      .filter((a) => a.country === destCountry && a.iata !== activeOrigin)
-      .sort((a, b) => a.city.localeCompare(b.city)),
+    candidateAirports
+      .filter((a) => a.country === destCountry)
+      .sort((a, b) => a.durationMin - b.durationMin),
+  );
+
+  const searchResults = $derived(
+    searchQuery.trim().length >= 1
+      ? searchAirports(searchQuery, activeOrigin, 25)
+      : [],
   );
 
   const spaceDurationPresets = [15, 25, 45, 60, 90, 120];
   const tagPresets = ['Coding', 'Study', 'Reading', 'Writing', 'Research'];
+
+  function syncDropdownsToIata(iata: string) {
+    const apt = getAirportByIata(iata);
+    if (!apt) return;
+    customDest = apt.iata;
+    destContinent = getContinentForCountry(apt.country);
+    destCountry = apt.country;
+  }
 
   function selectFlightDestination(destIata: string) {
     customError = '';
@@ -82,13 +118,15 @@
       customError = 'Enter two distinct valid 3-letter IATA codes.';
       return;
     }
-    customDest = built.destination;
-    const destApt = getAirportByIata(built.destination);
-    if (destApt) {
-      destContinent = getContinentForCountry(destApt.country);
-      destCountry = destApt.country;
-    }
+    syncDropdownsToIata(built.destination);
     journey.setRoute(built);
+  }
+
+  function handleRandomClick() {
+    journey.pickRandomRoute();
+    if (journey.selectedMode === 'flight') {
+      syncDropdownsToIata(journey.selectedRoute.destination);
+    }
   }
 
   function formatMins(min: number): string {
@@ -97,9 +135,23 @@
     return h > 0 ? `${h}h ${m}m` : `${m}m`;
   }
 
+  // Keep dropdowns synced when route or time filter changes
   $effect(() => {
-    journey.idleTimeFilterActive =
-      journey.selectedMode === 'flight' && routeMode === 'time';
+    if (journey.selectedMode !== 'flight') return;
+    const currentDest = journey.selectedRoute.destination;
+    // If time filter is on and current selection is outside candidates, snap to first candidate
+    if (
+      journey.timeFilterEnabled &&
+      candidateAirports.length > 0 &&
+      !candidateAirports.some((a) => a.iata === currentDest)
+    ) {
+      const first = candidateAirports[0];
+      syncDropdownsToIata(first.iata);
+      const built = buildFlightRoute(activeOrigin, first.iata);
+      if (built) journey.setRoute(built);
+    } else {
+      syncDropdownsToIata(currentDest);
+    }
   });
 </script>
 
@@ -119,7 +171,7 @@
       <button
         class="text-btn"
         onclick={() => (journey.exploreAtlasOnly = true)}
-        title="Hide dispatch to view full map"
+        title="Hide dispatch to inspect map & range circle"
       >
         <Eye size={14} />
         View Map
@@ -128,10 +180,7 @@
         <button
           class="mode-pill"
           class:active={journey.selectedMode === 'flight'}
-          onclick={() => {
-            journey.setMode('flight');
-            routeMode = 'time';
-          }}
+          onclick={() => journey.setMode('flight')}
         >
           <Plane size={16} />
           Flight
@@ -157,96 +206,65 @@
           Mission
         {/if}
       </span>
-      <div class="route-actions">
-        {#if journey.selectedMode === 'flight'}
-          <button
-            class="text-btn"
-            class:active={routeMode === 'time'}
-            onclick={() => (routeMode = 'time')}
-          >
-            By Time
-          </button>
-          <button
-            class="text-btn"
-            class:active={routeMode === 'custom'}
-            onclick={() => (routeMode = 'custom')}
-          >
-            Search / Custom
-          </button>
-        {/if}
-        <button
-          class="icon-text-btn"
-          onclick={() => journey.pickRandomRoute()}
-          title="Pick a random destination"
-        >
-          <Shuffle size={14} />
-          Random
-        </button>
-      </div>
+      <button
+        class="random-btn"
+        onclick={handleRandomClick}
+        title="Fill a random destination"
+      >
+        <Shuffle size={14} />
+        Random
+      </button>
     </div>
 
-    {#if journey.selectedMode === 'flight' && routeMode === 'time'}
+    {#if journey.selectedMode === 'flight'}
       <div class="range-box">
         <div class="range-header">
-          <span>Flight Time Window</span>
-          <span class="range-val">
-            {formatMins(journey.rangeMinMin)} – {formatMins(journey.rangeMaxMin)}
-          </span>
-        </div>
-
-        <div class="dual-slider">
-          <input
-            type="range"
-            min="15"
-            max="600"
-            step="5"
-            value={journey.rangeMinMin}
-            oninput={(e) => {
-              const v = Number((e.currentTarget as HTMLInputElement).value);
-              journey.rangeMinMin = Math.min(v, journey.rangeMaxMin - 5);
-            }}
-            aria-label="Minimum flight time"
-          />
-          <input
-            type="range"
-            min="15"
-            max="600"
-            step="5"
-            value={journey.rangeMaxMin}
-            oninput={(e) => {
-              const v = Number((e.currentTarget as HTMLInputElement).value);
-              journey.rangeMaxMin = Math.max(v, journey.rangeMinMin + 5);
-            }}
-            aria-label="Maximum flight time"
-          />
-        </div>
-
-        {#if reachableFlights.length === 0}
-          <p class="hint-text">
-            No airports within {formatMins(journey.rangeMinMin)}–{formatMins(journey.rangeMaxMin)} from {activeOrigin}. Widen the slider.
-          </p>
-        {:else}
-          <select
-            class="select-input"
-            value={journey.selectedRoute.destination}
-            onchange={(e) =>
-              selectFlightDestination(
-                (e.currentTarget as HTMLSelectElement).value,
-              )}
-            aria-label="Reachable destinations"
+          <button
+            class="filter-toggle"
+            class:active={journey.timeFilterEnabled}
+            onclick={() =>
+              (journey.timeFilterEnabled = !journey.timeFilterEnabled)}
           >
-            <option value="" disabled>
-              {reachableFlights.length} destinations in range — pick one
-            </option>
-            {#each reachableFlights as item (item.airport.iata)}
-              <option value={item.airport.iata}>
-                {item.airport.city} ({item.airport.iata}) · {formatMins(item.durationMin)} · {item.distanceKm.toLocaleString()} km
-              </option>
-            {/each}
-          </select>
+            {journey.timeFilterEnabled ? 'Time Window: On' : 'Time Window: Off (All)'}
+          </button>
+          {#if journey.timeFilterEnabled}
+            <span class="range-val">
+              {formatMins(journey.rangeMinMin)} – {formatMins(journey.rangeMaxMin)}
+              ({candidateAirports.length})
+            </span>
+          {/if}
+        </div>
+
+        {#if journey.timeFilterEnabled}
+          <div class="dual-slider">
+            <input
+              type="range"
+              min="15"
+              max="600"
+              step="5"
+              value={journey.rangeMinMin}
+              oninput={(e) => {
+                const v = Number((e.currentTarget as HTMLInputElement).value);
+                journey.rangeMinMin = Math.min(v, journey.rangeMaxMin - 5);
+              }}
+              aria-label="Minimum flight time"
+            />
+            <input
+              type="range"
+              min="15"
+              max="600"
+              step="5"
+              value={journey.rangeMaxMin}
+              oninput={(e) => {
+                const v = Number((e.currentTarget as HTMLInputElement).value);
+                journey.rangeMaxMin = Math.max(v, journey.rangeMinMin + 5);
+              }}
+              aria-label="Maximum flight time"
+            />
+          </div>
         {/if}
       </div>
-    {:else if journey.selectedMode === 'flight' && routeMode === 'custom'}
+
       <div class="custom-picker">
         <div class="search-wrap">
           <Search size={14} />
@@ -254,7 +272,7 @@
             type="text"
             class="search-input"
             bind:value={searchQuery}
-            placeholder="Search city, airport, or IATA code (e.g. Tokyo, LHR)..."
+            placeholder="Search any city, airport, or IATA code..."
             aria-label="Search destination airport"
           />
         </div>
@@ -274,6 +292,10 @@
               </button>
             {/each}
           </div>
+        {:else if candidateAirports.length === 0}
+          <p class="hint-text">
+            No airports within {formatMins(journey.rangeMinMin)}–{formatMins(journey.rangeMaxMin)} from {activeOrigin}. Widen the slider or turn off Time Window.
+          </p>
         {:else}
           <div class="region-row">
             <select
@@ -284,15 +306,15 @@
                 const firstCountry = countriesInContinent[0]?.code;
                 if (firstCountry) {
                   destCountry = firstCountry;
-                  const firstApt = airports.find(
-                    (a) => a.country === firstCountry && a.iata !== activeOrigin,
+                  const firstApt = candidateAirports.find(
+                    (a) => a.country === firstCountry,
                   );
-                  if (firstApt) customDest = firstApt.iata;
+                  if (firstApt) selectFlightDestination(firstApt.iata);
                 }
               }}
               aria-label="Destination Continent"
             >
-              {#each CONTINENTS as c (c)}
+              {#each availableContinents as c (c)}
                 <option value={c}>{c}</option>
               {/each}
             </select>
@@ -302,10 +324,10 @@
               value={destCountry}
               onchange={(e) => {
                 destCountry = (e.currentTarget as HTMLSelectElement).value;
-                const firstApt = airports.find(
-                  (a) => a.country === destCountry && a.iata !== activeOrigin,
+                const firstApt = candidateAirports.find(
+                  (a) => a.country === destCountry,
                 );
-                if (firstApt) customDest = firstApt.iata;
+                if (firstApt) selectFlightDestination(firstApt.iata);
               }}
               aria-label="Destination Country"
             >
@@ -325,7 +347,9 @@
             aria-label="Destination Airport"
           >
             {#each airportsInCountry as a (a.iata)}
-              <option value={a.iata}>{a.city} ({a.iata}) — {a.name}</option>
+              <option value={a.iata}>
+                {a.city} ({a.iata}) · {formatMins(a.durationMin)} — {a.name}
+              </option>
             {/each}
           </select>
 
@@ -552,14 +576,7 @@
     color: var(--fg-muted);
   }
 
-  .route-actions {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-  }
-
-  .text-btn,
-  .icon-text-btn {
+  .text-btn {
     background: transparent;
     border: 1px solid transparent;
     color: var(--fg-muted);
@@ -572,37 +589,67 @@
     gap: 0.3rem;
   }
 
-  .text-btn.active {
-    color: var(--accent);
-    border-color: var(--border);
-    background: var(--bg-panel);
-  }
-
-  .icon-text-btn:hover,
   .text-btn:hover {
     color: var(--fg);
+  }
+
+  .random-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.28rem 0.65rem;
+    border-radius: 7px;
+    border: 1px solid var(--border);
+    background: var(--bg-panel);
+    color: var(--fg);
+    font-size: 0.78rem;
+    font-weight: 500;
+    cursor: pointer;
+  }
+
+  .random-btn:hover {
+    border-color: var(--accent);
+    color: var(--accent);
   }
 
   .range-box {
     background: var(--bg);
     border: 1px solid var(--border);
     border-radius: 10px;
-    padding: 0.7rem 0.8rem;
+    padding: 0.65rem 0.8rem;
     display: flex;
     flex-direction: column;
-    gap: 0.55rem;
+    gap: 0.5rem;
   }
 
   .range-header {
     display: flex;
     justify-content: space-between;
+    align-items: center;
     font-size: 0.8rem;
+  }
+
+  .filter-toggle {
+    background: transparent;
+    border: 1px solid var(--border);
     color: var(--fg-muted);
+    padding: 0.2rem 0.55rem;
+    border-radius: 6px;
+    font-size: 0.75rem;
+    cursor: pointer;
+  }
+
+  .filter-toggle.active {
+    border-color: var(--accent);
+    background: var(--accent-dim);
+    color: var(--accent);
+    font-weight: 600;
   }
 
   .range-val {
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
     font-weight: 700;
+    font-size: 0.78rem;
     color: var(--accent);
   }
 
