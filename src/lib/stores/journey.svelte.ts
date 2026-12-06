@@ -316,12 +316,13 @@ class JourneyStore {
         .map((a) => buildFlightRoute(originLock, a.iata))
         .filter((r): r is Route => r !== null);
 
-      const filtered = matchDuration
-        ? candidates.filter(
-            (r) =>
-              Math.abs(this.computeRealisticDurationMin(r) - this.durationMin) <= 35,
-          )
-        : candidates;
+      const filtered =
+        matchDuration && !this.realisticScaling
+          ? candidates.filter(
+              (r) =>
+                Math.abs(this.computeRealisticDurationMin(r) - this.durationMin) <= 35,
+            )
+          : candidates;
 
       const pool = filtered.length > 0 ? filtered : candidates;
       if (pool.length > 0) {
@@ -389,8 +390,42 @@ class JourneyStore {
   }
 
   setTimeScale(scale: number): void {
-    this.timeScale = Math.max(1, scale);
-    this.postWorker({ type: 'SET_TIME_SCALE', timeScale: this.timeScale });
+    const newScale = Math.max(1, scale);
+    const oldScale = this.timeScale;
+
+    if (
+      this.activeRecord &&
+      (this.activeRecord.state === 'IN_TRANSIT' ||
+        this.activeRecord.state === 'PAUSED')
+    ) {
+      const nowMs = Date.now();
+      const currentElapsed = getElapsedMs(this.activeRecord, nowMs, oldScale);
+      const effectiveNow =
+        this.activeRecord.state === 'PAUSED' &&
+        this.activeRecord.pausedAt !== null
+          ? this.activeRecord.pausedAt
+          : nowMs;
+
+      // Re-anchor startTimestamp so current progress stays identical at the new rate
+      const newStart =
+        effectiveNow - this.activeRecord.totalPausedMs - currentElapsed / newScale;
+
+      this.activeRecord = {
+        ...this.activeRecord,
+        startTimestamp: newStart,
+      };
+      this.timeScale = newScale;
+      void saveActiveSession($state.snapshot(this.activeRecord));
+      this.postWorker({ type: 'SET_TIME_SCALE', timeScale: newScale });
+      this.postWorker({
+        type: 'UPDATE_RECORD',
+        record: $state.snapshot(this.activeRecord),
+      });
+      return;
+    }
+
+    this.timeScale = newScale;
+    this.postWorker({ type: 'SET_TIME_SCALE', timeScale: newScale });
   }
 
   toggleViewLayer(): void {

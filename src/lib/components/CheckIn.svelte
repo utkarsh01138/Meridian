@@ -10,6 +10,7 @@
     buildFlightRoute,
     getAirports,
     getCuratedFlightRoutes,
+    getOutwardFlightRoutes,
     getSpaceMissions,
   } from '../../modes/routes';
   import { journey } from '../stores/journey.svelte';
@@ -35,7 +36,7 @@
 
   const availableFlights = $derived(
     originLocked
-      ? curatedFlights.filter((r) => r.origin === originLocked)
+      ? getOutwardFlightRoutes(originLocked)
       : curatedFlights,
   );
 
@@ -154,7 +155,7 @@
       </div>
     </div>
 
-    {#if journey.selectedMode === 'flight' && (routeMode === 'custom' || (originLocked && availableFlights.length === 0))}
+    {#if journey.selectedMode === 'flight' && routeMode === 'custom'}
       <div class="custom-picker">
         <div class="region-row">
           <select
@@ -277,7 +278,7 @@
       <span class="summary-line"></span>
       <span class="summary-meta">
         {journey.selectedRoute.distanceKm.toLocaleString()} km
-        {#if journey.durationMin !== journey.selectedRoute.suggestedDurationMin}
+        {#if !journey.realisticScaling && journey.durationMin !== journey.selectedRoute.suggestedDurationMin}
           · scaled to {journey.durationMin}m
         {/if}
       </span>

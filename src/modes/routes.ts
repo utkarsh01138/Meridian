@@ -98,6 +98,58 @@ export function getRandomFlightRoute(): Route {
   return curated[idx];
 }
 
+const MAJOR_HUBS = [
+  'LHR',
+  'CDG',
+  'FRA',
+  'IST',
+  'DXB',
+  'DEL',
+  'BOM',
+  'SIN',
+  'HKG',
+  'HND',
+  'JFK',
+  'SFO',
+  'SYD',
+  'GRU',
+  'JNB',
+];
+
+function bandForDistance(km: number): RouteBand {
+  if (km < 800) return 'nearby';
+  if (km < 2200) return 'domestic';
+  if (km < 4500) return 'regional';
+  return 'intercontinental';
+}
+
+/**
+ * Returns curated routes originating from `originIata`, supplemented by
+ * outward routes to major global hubs so Curated always has rich options.
+ */
+export function getOutwardFlightRoutes(
+  originIata: string,
+): (Route & { band: RouteBand })[] {
+  const code = originIata.toUpperCase();
+  const curated = getCuratedFlightRoutes().filter((r) => r.origin === code);
+  const seenDest = new Set(curated.map((r) => r.destination));
+  const out: (Route & { band: RouteBand })[] = [...curated];
+
+  for (const hub of MAJOR_HUBS) {
+    if (hub === code || seenDest.has(hub)) continue;
+    const built = buildFlightRoute(code, hub);
+    if (built) {
+      built.suggestedDurationMin = Math.max(
+        20,
+        Math.round((built.distanceKm / 880) * 60 + 15),
+      );
+      out.push({ ...built, band: bandForDistance(built.distanceKm) });
+      seenDest.add(hub);
+    }
+  }
+  return out;
+}
+
 export function getSpaceMissions(): SpaceMission[] {
   return (spaceMissionsRaw as Omit<SpaceMission, 'waypoints'>[]).map((m) => ({
     ...m,

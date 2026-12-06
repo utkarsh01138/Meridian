@@ -9,6 +9,7 @@ import {
   toRadians,
 } from '../engine/pathMath';
 import type { Route, Waypoint } from '../engine/types';
+import { getAirports } from '../modes/routes';
 import { prepareCanvas, readThemeColors } from './themeColors';
 
 export type MapStyle = 'satellite' | 'vector';
@@ -441,6 +442,39 @@ export function renderEarthCanvas(
   // 5. Smooth UTC Day/Night Terminator
   if (options.showTerminator !== false) {
     drawDayNightTerminator(ctx, vp, width, height, options.now ?? new Date());
+  }
+
+  // 5.5 Place/City labels when zoomed in (Track / Framed)
+  if (frameMode !== 'world' && vp.zoom >= 4) {
+    const airports = getAirports();
+    const placed: [number, number][] = [];
+    const minSpacing = 90;
+    const originCode = options.route?.origin;
+    const destCode = options.route?.destination;
+
+    ctx.font = '500 10px Inter, system-ui, sans-serif';
+    for (const apt of airports) {
+      if (apt.iata === originCode || apt.iata === destCode) continue;
+      const [px, py] = projectToViewport(apt.lon, apt.lat, vp, width, height);
+      if (px < 12 || px > width - 60 || py < 14 || py > height - 12) continue;
+
+      const tooClose = placed.some(
+        ([ox, oy]) => Math.hypot(px - ox, py - oy) < minSpacing,
+      );
+      if (tooClose) continue;
+
+      placed.push([px, py]);
+      ctx.fillStyle = colors.fg;
+      ctx.globalAlpha = 0.45;
+      ctx.beginPath();
+      ctx.arc(px, py, 1.8, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.globalAlpha = 0.72;
+      ctx.fillText(apt.city, px + 5, py + 3);
+      if (placed.length >= 24) break;
+    }
+    ctx.globalAlpha = 1;
   }
 
   // 6. Living Atlas historical routes
