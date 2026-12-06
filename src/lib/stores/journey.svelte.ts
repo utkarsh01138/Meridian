@@ -167,6 +167,10 @@ class JourneyStore {
       document.documentElement.setAttribute('data-theme', this.theme);
     }
 
+    if (typeof navigator !== 'undefined' && navigator.storage?.persist) {
+      void navigator.storage.persist().catch(() => {});
+    }
+
     await this.loadHistory();
     this.initWorker();
     this.syncOriginToCurrentLocation();
