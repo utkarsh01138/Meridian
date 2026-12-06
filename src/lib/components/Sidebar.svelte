@@ -1,9 +1,10 @@
 <script lang="ts">
-  import { Download, Globe, Palette, Stamp, X } from '@lucide/svelte';
+  import { Download, Globe, Layers, Palette, Stamp, Trash2, X } from '@lucide/svelte';
   import { renderEarthCanvas } from '../../renderers/earthCanvas';
-  import { journey, type ThemeId } from '../stores/journey.svelte';
+  import { journey, TIME_SCALES, type ThemeId } from '../stores/journey.svelte';
 
   let atlasCanvas = $state<HTMLCanvasElement | null>(null);
+  let confirmWipe = $state(false);
 
   const themes: { id: ThemeId; label: string }[] = [
     { id: 'default', label: 'Default Dark' },
@@ -34,7 +35,9 @@
       route: null,
       progress: 0,
       showTerminator: false,
-      atlasRoutes: journey.completedFlightRoutes,
+      mapStyle: 'vector',
+      frameMode: 'world',
+      atlasRoutes: journey.showAtlasOnMap ? journey.completedFlightRoutes : [],
     });
   });
 </script>
@@ -112,9 +115,65 @@
     </div>
 
     <div class="drawer-section">
+      <h3><Layers size={15} /> Map &amp; Flight Paths</h3>
+      <div class="theme-list">
+        <button
+          class="theme-btn"
+          class:active={journey.mapStyle === 'satellite'}
+          onclick={() => (journey.mapStyle = 'satellite')}
+        >
+          Satellite
+        </button>
+        <button
+          class="theme-btn"
+          class:active={journey.mapStyle === 'vector'}
+          onclick={() => (journey.mapStyle = 'vector')}
+        >
+          Vector
+        </button>
+        <button
+          class="theme-btn"
+          class:active={journey.showAtlasOnMap}
+          onclick={() => (journey.showAtlasOnMap = !journey.showAtlasOnMap)}
+        >
+          {journey.showAtlasOnMap ? 'Paths: Shown' : 'Paths: Hidden'}
+        </button>
+      </div>
+      {#if journey.sessions.length > 0}
+        <div class="wipe-row">
+          {#if !confirmWipe}
+            <button
+              class="wipe-btn"
+              onclick={() => (confirmWipe = true)}
+            >
+              <Trash2 size={13} />
+              Wipe All Flight Paths
+            </button>
+          {:else}
+            <button
+              class="wipe-btn confirm"
+              onclick={() => {
+                void journey.clearHistory();
+                confirmWipe = false;
+              }}
+            >
+              Confirm Wipe?
+            </button>
+            <button
+              class="theme-btn"
+              onclick={() => (confirmWipe = false)}
+            >
+              Cancel
+            </button>
+          {/if}
+        </div>
+      {/if}
+    </div>
+
+    <div class="drawer-section">
       <h3>Dev Time Scale</h3>
       <div class="scale-row">
-        {#each [1, 60, 300] as scale (scale)}
+        {#each TIME_SCALES as scale (scale)}
           <button
             class="scale-btn"
             class:active={journey.timeScale === scale}
@@ -315,5 +374,30 @@
     color: var(--fg);
     font-size: 0.82rem;
     cursor: pointer;
+  }
+
+  .wipe-row {
+    display: flex;
+    gap: 0.4rem;
+    margin-top: 0.5rem;
+  }
+
+  .wipe-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    color: #fca5a5;
+    padding: 0.35rem 0.65rem;
+    border-radius: 7px;
+    font-size: 0.78rem;
+    cursor: pointer;
+  }
+
+  .wipe-btn.confirm {
+    background: rgba(239, 68, 68, 0.18);
+    border-color: #ef4444;
+    font-weight: 600;
   }
 </style>

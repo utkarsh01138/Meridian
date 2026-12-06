@@ -7,9 +7,49 @@
   import CheckIn from './lib/components/CheckIn.svelte';
   import Sidebar from './lib/components/Sidebar.svelte';
   import { journey } from './lib/stores/journey.svelte';
+  import { renderEarthCanvas } from './renderers/earthCanvas';
+  import { renderSpaceCanvas } from './renderers/spaceCanvas';
+
+  let bgCanvas = $state<HTMLCanvasElement | null>(null);
 
   onMount(() => {
     void journey.init();
+  });
+
+  function drawIdleBg() {
+    if (!bgCanvas || journey.journeyState !== 'IDLE') return;
+    if (journey.selectedMode === 'space') {
+      renderSpaceCanvas(bgCanvas, {
+        mission: journey.activeSpaceMission,
+        progress: 0,
+      });
+    } else {
+      renderEarthCanvas(bgCanvas, {
+        route: journey.selectedRoute,
+        progress: 0,
+        frameMode: 'world',
+        mapStyle: journey.mapStyle,
+        atlasRoutes: journey.showAtlasOnMap ? journey.completedFlightRoutes : [],
+        onTileLoad: () => drawIdleBg(),
+      });
+    }
+  }
+
+  $effect(() => {
+    void journey.journeyState;
+    void journey.selectedMode;
+    void journey.selectedRoute;
+    void journey.theme;
+    void journey.mapStyle;
+    void journey.showAtlasOnMap;
+    drawIdleBg();
+  });
+
+  $effect(() => {
+    if (!bgCanvas) return;
+    const obs = new ResizeObserver(() => drawIdleBg());
+    obs.observe(bgCanvas);
+    return () => obs.disconnect();
   });
 
   function handleKeydown(e: KeyboardEvent) {
@@ -65,6 +105,7 @@
 
   <main class="stage">
     {#if journey.journeyState === 'IDLE'}
+      <canvas bind:this={bgCanvas} class="idle-bg-canvas"></canvas>
       <CheckIn />
     {:else if journey.journeyState === 'BOARDING'}
       <BoardingRitual />
@@ -133,11 +174,22 @@
   }
 
   .stage {
+    position: relative;
     flex: 1;
     display: flex;
     align-items: center;
     justify-content: center;
     padding: 1.5rem 1rem;
+    overflow: hidden;
+  }
+
+  .idle-bg-canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0.32;
+    pointer-events: none;
   }
 
   @media (max-width: 420px) {

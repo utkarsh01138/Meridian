@@ -5,10 +5,14 @@ import {
   getSubsolarPoint,
   sampleGreatCircle,
   slerpGreatCircle,
+  toDegrees,
   toRadians,
 } from '../engine/pathMath';
 import type { Route, Waypoint } from '../engine/types';
 import { prepareCanvas, readThemeColors } from './themeColors';
+
+export type MapStyle = 'satellite' | 'vector';
+export type FrameMode = 'framed' | 'world';
 
 export interface EarthRenderOptions {
   route: Route | null;
@@ -16,10 +20,12 @@ export interface EarthRenderOptions {
   now?: Date;
   showTerminator?: boolean;
   atlasRoutes?: Route[];
+  mapStyle?: MapStyle;
+  frameMode?: FrameMode;
+  onTileLoad?: () => void;
 }
 
 type Ring = number[][];
-
 let cachedLandRings: Ring[] | null = null;
 
 function getLandRings(): Ring[] {
@@ -51,69 +57,249 @@ function getLandRings(): Ring[] {
   return rings;
 }
 
-function project(
+// --- Web Mercator helpers for Satellite tiles + Journey Framing ---
+const MAX_MERC_LAT = 85.0511;
+
+function clampLat(lat: number): number {
+  return Math.max(-MAX_MERC_LAT, Math.min(MAX_MERC_LAT, lat));
+}
+
+function lonToMercX(lon: number): number {
+  return (lon + 180) / 360;
+}
+
+function latToMercY(lat: number): number {
+  const rad = toRadians(clampLat(lat));
+  return (
+    (1 - Math.log(Math.tan(rad) + 1 / Math.cos(rad)) / Math.PI) / 2
+  );
+}
+
+interface Viewport {
+  minX: number;
+  maxX: number;
+  minY: number;
+  maxY: number;
+  zoom: number;
+}
+
+function computeViewport(
+  route: Route | null,
+  frameMode: FrameMode,
+  width: number,
+  height: number,
+): Viewport {
+  const aspect = width / Math.max(1, height);
+
+  if (frameMode === 'world' || !route || route.waypoints.length < 2) {
+    // Full world Mercator centered
+    const spanX = 1;
+    const spanY = spanX / aspect;
+    const minY = Math.max(0, 0.5 - spanY / 2);
+    const maxY = Math.min(1, 0.5 + spanY / 2);
+    return { minX: 0, maxX: 1, minY, maxY, zoom: 2 };
+  }
+
+  const origin = route.waypoints[0];
+  const dest = route.waypoints[route.waypoints.length - 1];
+  const arc = sampleGreatCircle(origin, dest, 48);
+
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minY = Infinity;
+  let maxY = -Infinity;
+
+  // Handle antimeridian if route crosses 180 deg
+  const crossesAntimeridian = Math.abs(dest.lon - origin.lon) > 180;
+  for (const pt of arc) {
+    let x = lonToMercX(pt.lon);
+    if (crossesAntimeridian && x < 0.5) x += 1;
+    const y = latToMercY(pt.lat);
+    if (x < minX) minX = x;
+    if (x > maxX) maxX = x;
+    if (y < minY) minY = y;
+    if (y > maxY) maxY = y;
+  }
+
+  // Add generous padding & enforce minimum span (~12 degrees)
+  const rawW = Math.max(0.05, maxX - minX);
+  const rawH = Math.max(0.04, maxY - minY);
+  const padW = rawW * 0.45;
+  const padH = rawH * 0.45;
+
+  let spanX = rawW + padW * 2;
+  let spanY = rawH + padH * 2;
+
+  if (spanX / spanY > aspect) {
+    spanY = spanX / aspect;
+  } else {
+    spanX = spanY * aspect;
+  }
+
+  // Cap span so we don't zoom out past full world
+  if (spanX > 1) {
+    spanX = 1;
+    spanY = spanX / aspect;
+  }
+
+  const cx = (minX + maxX) / 2;
+  let cy = (minY + maxY) / 2;
+  cy = Math.max(spanY / 2, Math.min(1 - spanY / 2, cy));
+
+  const worldTiles = Math.max(1, 1 / spanX);
+  const zoom = Math.max(2, Math.min(8, Math.round(Math.log2((width / 256) * worldTiles))));
+
+  return {
+    minX: cx - spanX / 2,
+    maxX: cx + spanX / 2,
+    minY: cy - spanY / 2,
+    maxY: cy + spanY / 2,
+    zoom,
+  };
+}
+
+function projectToViewport(
   lon: number,
   lat: number,
+  vp: Viewport,
   width: number,
   height: number,
 ): [number, number] {
-  const x = ((lon + 180) / 360) * width;
-  const y = ((90 - lat) / 180) * height;
+  let mx = lonToMercX(lon);
+  // Wrap to viewport center if antimeridian-shifted
+  const vpCenter = (vp.minX + vp.maxX) / 2;
+  if (mx - vpCenter > 0.5) mx -= 1;
+  if (vpCenter - mx > 0.5) mx += 1;
+
+  const my = latToMercY(lat);
+  const x = ((mx - vp.minX) / (vp.maxX - vp.minX)) * width;
+  const y = ((my - vp.minY) / (vp.maxY - vp.minY)) * height;
   return [x, y];
+}
+
+// --- Satellite Tile Cache (Esri World Imagery, no API key needed) ---
+type TileEntry =
+  | { status: 'loading' }
+  | { status: 'ready'; img: HTMLImageElement }
+  | { status: 'error' };
+
+const tileCache = new Map<string, TileEntry>();
+
+function drawSatelliteTiles(
+  ctx: CanvasRenderingContext2D,
+  vp: Viewport,
+  width: number,
+  height: number,
+  onTileLoad?: () => void,
+): boolean {
+  if (typeof navigator !== 'undefined' && !navigator.onLine) return false;
+
+  const z = vp.zoom;
+  const n = Math.pow(2, z);
+
+  const txStart = Math.floor(vp.minX * n);
+  const txEnd = Math.floor(vp.maxX * n);
+  const tyStart = Math.max(0, Math.floor(vp.minY * n));
+  const tyEnd = Math.min(n - 1, Math.floor(vp.maxY * n));
+
+  let drewAny = false;
+
+  for (let ty = tyStart; ty <= tyEnd; ty++) {
+    for (let txRaw = txStart; txRaw <= txEnd; txRaw++) {
+      const tx = ((txRaw % n) + n) % n;
+      const key = `${z}/${ty}/${tx}`;
+      let entry = tileCache.get(key);
+
+      if (!entry) {
+        entry = { status: 'loading' };
+        tileCache.set(key, entry);
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+        img.onload = () => {
+          tileCache.set(key, { status: 'ready', img });
+          onTileLoad?.();
+        };
+        img.onerror = () => {
+          tileCache.set(key, { status: 'error' });
+        };
+        img.src = `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${ty}/${tx}`;
+      }
+
+      if (entry.status === 'ready') {
+        const x0 = ((txRaw / n - vp.minX) / (vp.maxX - vp.minX)) * width;
+        const x1 = (((txRaw + 1) / n - vp.minX) / (vp.maxX - vp.minX)) * width;
+        const y0 = ((ty / n - vp.minY) / (vp.maxY - vp.minY)) * height;
+        const y1 = (((ty + 1) / n - vp.minY) / (vp.maxY - vp.minY)) * height;
+        ctx.drawImage(entry.img, x0, y0, x1 - x0 + 0.6, y1 - y0 + 0.6);
+        drewAny = true;
+      }
+    }
+  }
+
+  return drewAny;
 }
 
 function drawPolylineWithAntimeridian(
   ctx: CanvasRenderingContext2D,
   points: Waypoint[],
+  vp: Viewport,
   width: number,
   height: number,
 ): void {
   if (points.length < 2) return;
   ctx.beginPath();
-  let [prevX, prevY] = project(points[0].lon, points[0].lat, width, height);
-  ctx.moveTo(prevX, prevY);
+  const [x0, y0] = projectToViewport(points[0].lon, points[0].lat, vp, width, height);
+  ctx.moveTo(x0, y0);
 
   for (let i = 1; i < points.length; i++) {
-    const [x, y] = project(points[i].lon, points[i].lat, width, height);
+    const [x, y] = projectToViewport(points[i].lon, points[i].lat, vp, width, height);
     if (Math.abs(points[i].lon - points[i - 1].lon) > 180) {
       ctx.moveTo(x, y);
     } else {
       ctx.lineTo(x, y);
     }
-    prevX = x;
-    prevY = y;
   }
   ctx.stroke();
 }
 
+/**
+ * Smooth continuous solar day/night terminator polygon (replaces blocky grid).
+ */
 function drawDayNightTerminator(
   ctx: CanvasRenderingContext2D,
+  vp: Viewport,
   width: number,
   height: number,
   now: Date,
 ): void {
   const sun = getSubsolarPoint(now);
-  const sunLat = toRadians(sun.lat);
-  const sunLon = toRadians(sun.lon);
+  const decl = toRadians(sun.lat);
+  if (Math.abs(decl) < 1e-4) return;
 
-  const cols = 72;
-  const rows = 36;
-  const cellW = width / cols;
-  const cellH = height / rows;
+  const nightPoleLat = sun.lat >= 0 ? -MAX_MERC_LAT : MAX_MERC_LAT;
+  const steps = 120;
+  const vpMinLon = vp.minX * 360 - 180;
+  const vpMaxLon = vp.maxX * 360 - 180;
 
-  ctx.fillStyle = 'rgba(2, 6, 14, 0.34)';
-  for (let c = 0; c < cols; c++) {
-    const lon = toRadians(((c + 0.5) / cols) * 360 - 180);
-    for (let r = 0; r < rows; r++) {
-      const lat = toRadians(90 - ((r + 0.5) / rows) * 180);
-      const cosZenith =
-        Math.sin(lat) * Math.sin(sunLat) +
-        Math.cos(lat) * Math.cos(sunLat) * Math.cos(lon - sunLon);
-      if (cosZenith < 0) {
-        ctx.fillRect(c * cellW, r * cellH, cellW + 0.5, cellH + 0.5);
-      }
-    }
+  ctx.save();
+  ctx.fillStyle = 'rgba(2, 6, 16, 0.36)';
+  ctx.beginPath();
+
+  for (let i = 0; i <= steps; i++) {
+    const lon = vpMinLon + (i / steps) * (vpMaxLon - vpMinLon);
+    const dLon = toRadians(lon - sun.lon);
+    const termLat = toDegrees(Math.atan(-Math.cos(dLon) / Math.tan(decl)));
+    const [px, py] = projectToViewport(lon, termLat, vp, width, height);
+    if (i === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
   }
+
+  const [, poleY] = projectToViewport(vpMaxLon, nightPoleLat, vp, width, height);
+  ctx.lineTo(width, poleY);
+  ctx.lineTo(0, poleY);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
 }
 
 function drawPlaneIcon(
@@ -127,34 +313,32 @@ function drawPlaneIcon(
   ctx.translate(x, y);
   ctx.rotate((bearingDeg * Math.PI) / 180);
 
-  // Subtle radar ring around aircraft
   ctx.beginPath();
-  ctx.arc(0, 0, 12, 0, Math.PI * 2);
+  ctx.arc(0, 0, 13, 0, Math.PI * 2);
   ctx.strokeStyle = color;
-  ctx.globalAlpha = 0.28;
-  ctx.lineWidth = 1;
+  ctx.globalAlpha = 0.35;
+  ctx.lineWidth = 1.25;
   ctx.stroke();
   ctx.globalAlpha = 1;
 
-  // Crisp vector aircraft pointing up (0 deg = North)
   ctx.fillStyle = color;
   ctx.beginPath();
-  ctx.moveTo(0, -8);
-  ctx.lineTo(2, -2);
-  ctx.lineTo(8, 2);
-  ctx.lineTo(8, 4);
-  ctx.lineTo(2, 2);
-  ctx.lineTo(2, 6);
-  ctx.lineTo(4, 8);
-  ctx.lineTo(4, 9);
-  ctx.lineTo(0, 8);
-  ctx.lineTo(-4, 9);
-  ctx.lineTo(-4, 8);
-  ctx.lineTo(-2, 6);
-  ctx.lineTo(-2, 2);
-  ctx.lineTo(-8, 4);
-  ctx.lineTo(-8, 2);
-  ctx.lineTo(-2, -2);
+  ctx.moveTo(0, -9);
+  ctx.lineTo(2.2, -2);
+  ctx.lineTo(9, 2.5);
+  ctx.lineTo(9, 4.5);
+  ctx.lineTo(2.2, 2.2);
+  ctx.lineTo(2.2, 6.5);
+  ctx.lineTo(4.5, 8.5);
+  ctx.lineTo(4.5, 9.5);
+  ctx.lineTo(0, 8.2);
+  ctx.lineTo(-4.5, 9.5);
+  ctx.lineTo(-4.5, 8.5);
+  ctx.lineTo(-2.2, 6.5);
+  ctx.lineTo(-2.2, 2.2);
+  ctx.lineTo(-9, 4.5);
+  ctx.lineTo(-9, 2.5);
+  ctx.lineTo(-2.2, -2);
   ctx.closePath();
   ctx.fill();
 
@@ -170,40 +354,26 @@ export function renderEarthCanvas(
   const { ctx, width, height } = prep;
   const colors = readThemeColors(canvas);
 
+  const frameMode = options.frameMode ?? 'framed';
+  const mapStyle = options.mapStyle ?? 'satellite';
+  const vp = computeViewport(options.route, frameMode, width, height);
+
   // 1. Ocean background
   ctx.fillStyle = colors.mapOcean;
   ctx.fillRect(0, 0, width, height);
 
-  // 2. Subtle graticule (30-degree grid)
-  ctx.strokeStyle = colors.border;
-  ctx.globalAlpha = 0.25;
-  ctx.lineWidth = 0.75;
-  ctx.beginPath();
-  for (let lon = -150; lon <= 150; lon += 30) {
-    const [x] = project(lon, 0, width, height);
-    ctx.moveTo(x, 0);
-    ctx.lineTo(x, height);
-  }
-  for (let lat = -60; lat <= 60; lat += 30) {
-    const [, y] = project(0, lat, width, height);
-    ctx.moveTo(0, y);
-    ctx.lineTo(width, y);
-  }
-  ctx.stroke();
-  ctx.globalAlpha = 1;
-
-  // 3. Natural Earth Landmasses
+  // 2. Vector Landmasses (always drawn as base / offline fallback)
   const rings = getLandRings();
   ctx.fillStyle = colors.mapLand;
   ctx.strokeStyle = colors.border;
-  ctx.lineWidth = 0.6;
+  ctx.lineWidth = 0.7;
   for (const ring of rings) {
     if (ring.length < 3) continue;
     ctx.beginPath();
-    const [x0, y0] = project(ring[0][0], ring[0][1], width, height);
+    const [x0, y0] = projectToViewport(ring[0][0], ring[0][1], vp, width, height);
     ctx.moveTo(x0, y0);
     for (let i = 1; i < ring.length; i++) {
-      const [x, y] = project(ring[i][0], ring[i][1], width, height);
+      const [x, y] = projectToViewport(ring[i][0], ring[i][1], vp, width, height);
       ctx.lineTo(x, y);
     }
     ctx.closePath();
@@ -211,26 +381,54 @@ export function renderEarthCanvas(
     ctx.stroke();
   }
 
-  // 4. Live offline UTC Day/Night Terminator
-  if (options.showTerminator !== false) {
-    drawDayNightTerminator(ctx, width, height, options.now ?? new Date());
+  // 3. Satellite Tile Overlay (when online & satellite mode selected)
+  if (mapStyle === 'satellite') {
+    const hasTiles = drawSatelliteTiles(ctx, vp, width, height, options.onTileLoad);
+    if (hasTiles) {
+      // Subtle dark-mode grade so cyan/white HUD lines remain crisp
+      ctx.fillStyle = 'rgba(5, 10, 20, 0.28)';
+      ctx.fillRect(0, 0, width, height);
+    }
   }
 
-  // 5. Living Atlas historical routes (if provided)
+  // 4. Subtle graticule (30-degree grid)
+  ctx.strokeStyle = colors.border;
+  ctx.globalAlpha = mapStyle === 'satellite' ? 0.16 : 0.25;
+  ctx.lineWidth = 0.75;
+  ctx.beginPath();
+  for (let lon = -150; lon <= 150; lon += 30) {
+    const [x] = projectToViewport(lon, 0, vp, width, height);
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, height);
+  }
+  for (let lat = -60; lat <= 60; lat += 30) {
+    const [, y] = projectToViewport(0, lat, vp, width, height);
+    ctx.moveTo(0, y);
+    ctx.lineTo(width, y);
+  }
+  ctx.stroke();
+  ctx.globalAlpha = 1;
+
+  // 5. Smooth UTC Day/Night Terminator
+  if (options.showTerminator !== false) {
+    drawDayNightTerminator(ctx, vp, width, height, options.now ?? new Date());
+  }
+
+  // 6. Living Atlas historical routes
   if (options.atlasRoutes && options.atlasRoutes.length > 0) {
     ctx.strokeStyle = colors.mapLine;
-    ctx.globalAlpha = 0.22;
-    ctx.lineWidth = 1.25;
+    ctx.globalAlpha = 0.28;
+    ctx.lineWidth = 1.4;
     for (const r of options.atlasRoutes) {
       if (r.waypoints.length >= 2) {
         const arc = sampleGreatCircle(r.waypoints[0], r.waypoints[1], 40);
-        drawPolylineWithAntimeridian(ctx, arc, width, height);
+        drawPolylineWithAntimeridian(ctx, arc, vp, width, height);
       }
     }
     ctx.globalAlpha = 1;
   }
 
-  // 6. Active Route
+  // 7. Active Route
   const route = options.route;
   if (!route || route.waypoints.length < 2) return;
 
@@ -240,11 +438,11 @@ export function renderEarthCanvas(
 
   // Planned route (dashed)
   ctx.save();
-  ctx.strokeStyle = colors.fgMuted;
-  ctx.globalAlpha = 0.5;
-  ctx.lineWidth = 1.5;
-  ctx.setLineDash([4, 4]);
-  drawPolylineWithAntimeridian(ctx, fullArc, width, height);
+  ctx.strokeStyle = colors.fg;
+  ctx.globalAlpha = 0.45;
+  ctx.lineWidth = 1.6;
+  ctx.setLineDash([5, 5]);
+  drawPolylineWithAntimeridian(ctx, fullArc, vp, width, height);
   ctx.restore();
 
   // Completed progress arc
@@ -257,8 +455,8 @@ export function renderEarthCanvas(
       completedArc.push({ lat: p.lat, lon: p.lon });
     }
     ctx.strokeStyle = colors.modeFlight;
-    ctx.lineWidth = 2.4;
-    drawPolylineWithAntimeridian(ctx, completedArc, width, height);
+    ctx.lineWidth = 2.6;
+    drawPolylineWithAntimeridian(ctx, completedArc, vp, width, height);
   }
 
   // Origin & Destination markers + IATA labels
@@ -266,20 +464,20 @@ export function renderEarthCanvas(
     { wp: origin, code: route.origin },
     { wp: dest, code: route.destination },
   ];
-  ctx.font = '600 11px ui-monospace, SFMono-Regular, Menlo, monospace';
+  ctx.font = '700 11px ui-monospace, SFMono-Regular, Menlo, monospace';
   for (const ep of endpoints) {
-    const [px, py] = project(ep.wp.lon, ep.wp.lat, width, height);
+    const [px, py] = projectToViewport(ep.wp.lon, ep.wp.lat, vp, width, height);
     ctx.beginPath();
-    ctx.arc(px, py, 3.5, 0, Math.PI * 2);
+    ctx.arc(px, py, 4, 0, Math.PI * 2);
     ctx.fillStyle = colors.fg;
     ctx.fill();
 
     ctx.fillStyle = colors.fg;
-    ctx.fillText(ep.code, px + 7, py + 4);
+    ctx.fillText(ep.code, px + 8, py + 4);
   }
 
   // Current aircraft position
   const current = slerpGreatCircle(origin, dest, t);
-  const [ax, ay] = project(current.lon, current.lat, width, height);
+  const [ax, ay] = projectToViewport(current.lon, current.lat, vp, width, height);
   drawPlaneIcon(ctx, ax, ay, current.bearingDeg, colors.modeFlight);
 }

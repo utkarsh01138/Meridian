@@ -35,6 +35,9 @@ import {
   type SpaceMission,
 } from '../../modes/routes';
 import { webAdapter } from '../../platform/webAdapter';
+import type { FrameMode, MapStyle } from '../../renderers/earthCanvas';
+
+export const TIME_SCALES = [1, 5, 15, 30, 60, 150, 300] as const;
 
 export type ViewLayer = 'map' | 'pure';
 export type ThemeId =
@@ -76,6 +79,9 @@ class JourneyStore {
   // UI state
   viewLayer = $state<ViewLayer>('map');
   theme = $state<ThemeId>('default');
+  mapStyle = $state<MapStyle>('satellite');
+  frameMode = $state<FrameMode>('framed');
+  showAtlasOnMap = $state<boolean>(true);
   sidebarOpen = $state<boolean>(false);
   lastCompletedSession = $state<FocusSession | null>(null);
 
@@ -226,14 +232,42 @@ class JourneyStore {
     }
   }
 
-  pickRandomRoute(): void {
+  pickRandomRoute(matchDuration = true): void {
     if (this.selectedMode === 'space') {
       const missions = getSpaceMissions();
       this.selectedRoute =
         missions[Math.floor(Math.random() * missions.length)];
-    } else {
-      this.selectedRoute = getRandomFlightRoute();
+      return;
     }
+
+    const curated = getCuratedFlightRoutes();
+    if (matchDuration) {
+      const matching = curated.filter(
+        (r) =>
+          Math.abs(r.suggestedDurationMin - this.durationMin) <= 25 &&
+          r.id !== this.selectedRoute.id,
+      );
+      if (matching.length > 0) {
+        this.selectedRoute =
+          matching[Math.floor(Math.random() * matching.length)];
+        return;
+      }
+    }
+    this.selectedRoute = getRandomFlightRoute();
+  }
+
+  async clearHistory(): Promise<void> {
+    await db.sessions.clear();
+    await db.stamps.clear();
+    await this.loadHistory();
+  }
+
+  toggleFrameMode(): void {
+    this.frameMode = this.frameMode === 'framed' ? 'world' : 'framed';
+  }
+
+  toggleMapStyle(): void {
+    this.mapStyle = this.mapStyle === 'satellite' ? 'vector' : 'satellite';
   }
 
   setTheme(theme: ThemeId): void {

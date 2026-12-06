@@ -1,5 +1,15 @@
 <script lang="ts">
-  import { Eye, EyeOff, Maximize2, Pause, Play, Square } from '@lucide/svelte';
+  import {
+    Eye,
+    EyeOff,
+    Globe,
+    Layers,
+    Maximize2,
+    Pause,
+    Play,
+    Scan,
+    Square,
+  } from '@lucide/svelte';
   import { hohmannTransferPoint, slerpGreatCircle } from '../../engine/pathMath';
   import { renderEarthCanvas } from '../../renderers/earthCanvas';
   import { renderSpaceCanvas } from '../../renderers/spaceCanvas';
@@ -13,19 +23,44 @@
     Math.round(journey.selectedRoute.distanceKm * journey.progress),
   );
 
-  // Compute live mode-specific telemetry
+  // Realistic climb/cruise/descent + subtle atmospheric/wind fluctuations
   const flightTelemetry = $derived.by(() => {
+    const p = journey.progress;
     const wps = journey.selectedRoute.waypoints;
-    if (wps.length < 2) {
-      return { heading: '000°', speed: '480 kts', altitude: 'FL360' };
-    }
-    const pt = slerpGreatCircle(wps[0], wps[wps.length - 1], journey.progress);
+    const pt =
+      wps.length >= 2
+        ? slerpGreatCircle(wps[0], wps[wps.length - 1], p)
+        : { bearingDeg: 0 };
     const hdg = String(Math.round(pt.bearingDeg)).padStart(3, '0');
-    const alt =
-      journey.progress < 0.08 || journey.progress > 0.92
-        ? '18,000 ft'
-        : '36,000 ft';
-    return { heading: `${hdg}°`, speed: '480 kts', altitude: alt };
+
+    // Smooth deterministic wave based on progress
+    const waveA = Math.sin(p * Math.PI * 28);
+    const waveB = Math.cos(p * Math.PI * 19);
+
+    let altFt: number;
+    let speedKts: number;
+
+    if (p < 0.1) {
+      const climbT = p / 0.1;
+      altFt = 1500 + climbT * 34500 + waveA * 40;
+      speedKts = 230 + climbT * 245 + waveB * 6;
+    } else if (p > 0.9) {
+      const descT = (1 - p) / 0.1;
+      altFt = 1200 + descT * 34800 + waveA * 40;
+      speedKts = 195 + descT * 280 + waveB * 6;
+    } else {
+      altFt = 36000 + waveA * 85 + waveB * 35;
+      speedKts = 480 + waveA * 12 + waveB * 7;
+    }
+
+    return {
+      heading: `${hdg}°`,
+      speed: `${Math.round(speedKts)} kts`,
+      altitude: `${Math.round(altFt / 10) * 10}`.replace(
+        /\B(?=(\d{3})+(?!\d))/g,
+        ',',
+      ) + ' ft',
+    };
   });
 
   const spaceTelemetry = $derived.by(() => {
@@ -38,7 +73,8 @@
       mission.phases.length - 1,
       Math.floor(journey.progress * mission.phases.length),
     );
-    const vel = (7.66 * pt.velocityNorm).toFixed(2);
+    const microDrift = Math.sin(journey.progress * Math.PI * 22) * 0.04;
+    const vel = Math.max(0.5, 7.66 * pt.velocityNorm + microDrift).toFixed(2);
     return {
       phase: mission.phases[phaseIdx] ?? 'Coast',
       velocity: `${vel} km/s`,
@@ -56,17 +92,22 @@
       renderEarthCanvas(canvasEl, {
         route: journey.selectedRoute,
         progress: journey.progress,
-        atlasRoutes: journey.completedFlightRoutes,
+        atlasRoutes: journey.showAtlasOnMap ? journey.completedFlightRoutes : [],
+        mapStyle: journey.mapStyle,
+        frameMode: journey.frameMode,
+        onTileLoad: () => draw(),
       });
     }
   }
 
   $effect(() => {
-    // Re-run whenever progress, route, theme, or viewLayer changes
     void journey.progress;
     void journey.selectedRoute;
     void journey.theme;
     void journey.viewLayer;
+    void journey.mapStyle;
+    void journey.frameMode;
+    void journey.showAtlasOnMap;
     draw();
   });
 
@@ -172,6 +213,31 @@
           Pure
         {/if}
       </button>
+
+      {#if journey.selectedMode === 'flight' && journey.viewLayer === 'map'}
+        <button
+          class="ctrl-btn hide-mini"
+          onclick={() => journey.toggleFrameMode()}
+          title="Toggle Route Framing vs World View"
+        >
+          {#if journey.frameMode === 'framed'}
+            <Globe size={15} />
+            World
+          {:else}
+            <Scan size={15} />
+            Frame
+          {/if}
+        </button>
+
+        <button
+          class="ctrl-btn hide-mini"
+          onclick={() => journey.toggleMapStyle()}
+          title="Toggle Satellite vs Vector Map"
+        >
+          <Layers size={15} />
+          {journey.mapStyle === 'satellite' ? 'Sat' : 'Vec'}
+        </button>
+      {/if}
 
       <button
         class="ctrl-btn hide-mini"

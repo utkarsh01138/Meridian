@@ -87,9 +87,9 @@
           class="icon-text-btn"
           onclick={() => {
             routeMode = 'curated';
-            journey.pickRandomRoute();
+            journey.pickRandomRoute(true);
           }}
-          title="Pick a random route"
+          title="Pick a random route matching your selected duration"
         >
           <Shuffle size={14} />
           Random
@@ -165,7 +165,12 @@
     <div class="route-summary">
       <span class="code-badge">{journey.selectedRoute.origin}</span>
       <span class="summary-line"></span>
-      <span class="summary-meta">{journey.selectedRoute.distanceKm.toLocaleString()} km</span>
+      <span class="summary-meta">
+        {journey.selectedRoute.distanceKm.toLocaleString()} km
+        {#if journey.durationMin !== journey.selectedRoute.suggestedDurationMin}
+          · scaled to {journey.durationMin}m
+        {/if}
+      </span>
       <span class="summary-line"></span>
       <span class="code-badge">{journey.selectedRoute.destination}</span>
     </div>
@@ -238,15 +243,19 @@
 
 <style>
   .checkin-card {
+    position: relative;
+    z-index: 2;
     width: 100%;
     max-width: 560px;
-    background: var(--bg-elevated);
+    background: color-mix(in srgb, var(--bg-elevated) 88%, transparent);
+    backdrop-filter: blur(14px);
     border: 1px solid var(--border);
     border-radius: 14px;
     padding: 1.5rem;
     display: flex;
     flex-direction: column;
     gap: 1.25rem;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
   }
 
   .checkin-header {
