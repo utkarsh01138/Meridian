@@ -8,12 +8,12 @@
   const flightStamps = $derived(journey.stamps.filter((s) => s.mode === 'flight'));
   const spaceStamps = $derived(journey.stamps.filter((s) => s.mode === 'space'));
 
-  const themes: { id: ThemeId; label: string }[] = [
-    { id: 'default', label: 'Default Dark' },
-    { id: 'radar-green', label: 'Radar Green' },
-    { id: 'amber-crt', label: 'Amber CRT' },
-    { id: 'nautical-blueprint', label: 'Nautical Blueprint' },
-    { id: 'minimal-monochrome', label: 'Minimal Monochrome' },
+  const themes: { id: ThemeId; label: string; dot: string }[] = [
+    { id: 'default', label: 'Default Dark', dot: '#38bdf8' },
+    { id: 'radar-green', label: 'Radar Green', dot: '#22c55e' },
+    { id: 'amber-crt', label: 'Amber CRT', dot: '#f59e0b' },
+    { id: 'nautical-blueprint', label: 'Blueprint', dot: '#38e8ff' },
+    { id: 'minimal-monochrome', label: 'Monochrome', dot: '#e5e5e5' },
   ];
 
   const totalHours = $derived(
@@ -136,14 +136,15 @@
 
     <div class="drawer-section">
       <h3><Palette size={15} /> HUD Skin</h3>
-      <div class="theme-list">
+      <div class="skin-grid">
         {#each themes as t (t.id)}
           <button
-            class="theme-btn"
+            class="skin-btn"
             class:active={journey.theme === t.id}
             onclick={() => journey.setTheme(t.id)}
           >
-            {t.label}
+            <span class="swatch" style:background={t.dot}></span>
+            <span>{t.label}</span>
           </button>
         {/each}
       </div>
@@ -151,29 +152,38 @@
 
     <div class="drawer-section">
       <h3><Layers size={15} /> Map &amp; Flight Paths</h3>
-      <div class="theme-list">
+      <div class="segmented">
         <button
-          class="theme-btn"
+          class="seg-btn"
           class:active={journey.mapStyle === 'satellite'}
           onclick={() => (journey.mapStyle = 'satellite')}
         >
-          Satellite
+          Satellite Map
         </button>
         <button
-          class="theme-btn"
+          class="seg-btn"
           class:active={journey.mapStyle === 'vector'}
           onclick={() => (journey.mapStyle = 'vector')}
         >
-          Vector
-        </button>
-        <button
-          class="theme-btn"
-          class:active={journey.showAtlasOnMap}
-          onclick={() => (journey.showAtlasOnMap = !journey.showAtlasOnMap)}
-        >
-          {journey.showAtlasOnMap ? 'Paths: Shown' : 'Paths: Hidden'}
+          Vector Map
         </button>
       </div>
+
+      <button
+        class="setting-row"
+        role="switch"
+        aria-checked={journey.showAtlasOnMap}
+        onclick={() => (journey.showAtlasOnMap = !journey.showAtlasOnMap)}
+      >
+        <div class="setting-text">
+          <span class="setting-title">Show Past Flight Paths</span>
+          <span class="setting-desc">Overlay completed routes on the map</span>
+        </div>
+        <span class="toggle-pill" class:on={journey.showAtlasOnMap}>
+          <span class="toggle-knob"></span>
+        </span>
+      </button>
+
       {#if journey.sessions.length > 0}
         <div class="wipe-row">
           {#if !confirmWipe}
@@ -182,7 +192,7 @@
               onclick={() => (confirmWipe = true)}
             >
               <Trash2 size={13} />
-              Wipe All Flight Paths
+              Clear Saved Flight Paths
             </button>
           {:else}
             <button
@@ -192,7 +202,7 @@
                 confirmWipe = false;
               }}
             >
-              Confirm Wipe?
+              Confirm Clear?
             </button>
             <button
               class="theme-btn"
@@ -207,25 +217,38 @@
 
     <div class="drawer-section">
       <h3>Travel Rules</h3>
-      <div class="theme-list">
+      <div class="settings-stack">
         <button
-          class="theme-btn"
-          class:active={journey.continuousTravel}
+          class="setting-row"
+          role="switch"
+          aria-checked={journey.continuousTravel}
           onclick={() => {
             journey.continuousTravel = !journey.continuousTravel;
             journey.syncOriginToCurrentLocation();
           }}
-          title="Lock next trip origin to your current arrival location"
         >
-          Continuous (A→B→C): {journey.continuousTravel ? 'On' : 'Off'}
+          <div class="setting-text">
+            <span class="setting-title">Continuous Journey</span>
+            <span class="setting-desc">Start each trip from where you last landed</span>
+          </div>
+          <span class="toggle-pill" class:on={journey.continuousTravel}>
+            <span class="toggle-knob"></span>
+          </span>
         </button>
+
         <button
-          class="theme-btn"
-          class:active={journey.realisticScaling}
+          class="setting-row"
+          role="switch"
+          aria-checked={journey.realisticScaling}
           onclick={() => journey.setRealisticScaling(!journey.realisticScaling)}
-          title="Lock duration to realistic route distance & speed"
         >
-          {journey.realisticScaling ? 'Realistic Duration' : 'Scaled Duration'}
+          <div class="setting-text">
+            <span class="setting-title">Distance-Locked Duration</span>
+            <span class="setting-desc">Match focus timer to real flight time</span>
+          </div>
+          <span class="toggle-pill" class:on={journey.realisticScaling}>
+            <span class="toggle-knob"></span>
+          </span>
         </button>
       </div>
     </div>
@@ -460,7 +483,6 @@
     color: var(--fg-muted);
   }
 
-  .theme-list,
   .scale-row {
     display: flex;
     flex-wrap: wrap;
@@ -478,11 +500,141 @@
     cursor: pointer;
   }
 
-  .theme-btn.active,
   .scale-btn.active {
     background: var(--accent-dim);
     border-color: var(--accent);
     color: var(--accent);
+  }
+
+  .skin-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.4rem;
+  }
+
+  .skin-btn {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    color: var(--fg-muted);
+    padding: 0.42rem 0.6rem;
+    border-radius: 8px;
+    font-size: 0.78rem;
+    cursor: pointer;
+    text-align: left;
+  }
+
+  .skin-btn.active {
+    background: var(--accent-dim);
+    border-color: var(--accent);
+    color: var(--accent);
+    font-weight: 600;
+  }
+
+  .swatch {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+
+  .segmented {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 3px;
+    gap: 3px;
+    margin-bottom: 0.55rem;
+  }
+
+  .seg-btn {
+    background: transparent;
+    border: none;
+    color: var(--fg-muted);
+    padding: 0.38rem 0.5rem;
+    border-radius: 6px;
+    font-size: 0.78rem;
+    font-weight: 500;
+    cursor: pointer;
+  }
+
+  .seg-btn.active {
+    background: var(--accent-dim);
+    color: var(--accent);
+    font-weight: 600;
+  }
+
+  .settings-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+  }
+
+  .setting-row {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    padding: 0.55rem 0.7rem;
+    cursor: pointer;
+    text-align: left;
+  }
+
+  .setting-text {
+    display: flex;
+    flex-direction: column;
+    gap: 0.1rem;
+  }
+
+  .setting-title {
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--fg);
+  }
+
+  .setting-desc {
+    font-size: 0.71rem;
+    color: var(--fg-muted);
+  }
+
+  .toggle-pill {
+    width: 34px;
+    height: 18px;
+    border-radius: 999px;
+    background: var(--bg-panel);
+    border: 1px solid var(--border);
+    position: relative;
+    flex-shrink: 0;
+    transition: background 0.15s ease, border-color 0.15s ease;
+  }
+
+  .toggle-pill.on {
+    background: var(--accent-dim);
+    border-color: var(--accent);
+  }
+
+  .toggle-knob {
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: var(--fg-muted);
+    transition: transform 0.15s ease, background 0.15s ease;
+  }
+
+  .toggle-pill.on .toggle-knob {
+    transform: translateX(16px);
+    background: var(--accent);
   }
 
   .export-row {
