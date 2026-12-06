@@ -1,3 +1,4 @@
+import { synthEngine } from '../../audio/synthEngine';
 import { createJsonBackup, exportSessionsToCsv } from '../../db/export';
 import { db } from '../../db/schema';
 import {
@@ -76,6 +77,12 @@ class JourneyStore {
   layoverRemainingMs = $state<number>(0);
   private layoverInterval: ReturnType<typeof setInterval> | null = null;
   private layoverEndAt = 0;
+
+  // Audio state
+  muted = $state<boolean>(false);
+  ambientVolume = $state<number>(0.45);
+  chimeVolume = $state<number>(0.6);
+  audioBlocked = $state<boolean>(false);
 
   // UI & Travel preferences
   viewLayer = $state<ViewLayer>('map');
@@ -175,6 +182,7 @@ class JourneyStore {
         record: $state.snapshot(outcome.record),
         timeScale: this.timeScale,
       });
+      void this.startAudioForActive();
     } else if (outcome.kind === 'resume_paused') {
       this.restoreRouteForRecord(outcome.record);
       this.activeRecord = outcome.record;
@@ -428,6 +436,37 @@ class JourneyStore {
     this.postWorker({ type: 'SET_TIME_SCALE', timeScale: newScale });
   }
 
+  async startAudioForActive(): Promise<void> {
+    const running = await synthEngine.startAmbient(this.selectedMode);
+    this.audioBlocked = !running && !this.muted;
+  }
+
+  async resumeBlockedAudio(): Promise<void> {
+    const ok = await synthEngine.resume();
+    if (ok) {
+      this.audioBlocked = false;
+      await synthEngine.startAmbient(this.selectedMode);
+    }
+  }
+
+  toggleMute(): void {
+    this.muted = !this.muted;
+    synthEngine.setMuted(this.muted);
+    if (!this.muted && this.audioBlocked) {
+      void this.resumeBlockedAudio();
+    }
+  }
+
+  setAmbientVolume(vol: number): void {
+    this.ambientVolume = vol;
+    synthEngine.setAmbientVolume(vol);
+  }
+
+  setChimeVolume(vol: number): void {
+    this.chimeVolume = vol;
+    synthEngine.setChimeVolume(vol);
+  }
+
   toggleViewLayer(): void {
     this.viewLayer = this.viewLayer === 'map' ? 'pure' : 'map';
   }
@@ -460,6 +499,8 @@ class JourneyStore {
         record: $state.snapshot(record),
         timeScale: this.timeScale,
       });
+      void synthEngine.playChime('boarding');
+      void this.startAudioForActive();
     }
   }
 
@@ -473,6 +514,8 @@ class JourneyStore {
       record: $state.snapshot(transit),
       timeScale: this.timeScale,
     });
+    void synthEngine.playChime('boarding');
+    void this.startAudioForActive();
   }
 
   async togglePause(): Promise<void> {
@@ -482,12 +525,14 @@ class JourneyStore {
       this.activeRecord = paused;
       this.postWorker({ type: 'UPDATE_RECORD', record: $state.snapshot(paused) });
       await saveActiveSession($state.snapshot(paused));
+      synthEngine.duckAmbient();
       await webAdapter.setWindowTitle('Paused · Meridian');
     } else if (this.activeRecord.state === 'PAUSED') {
       const resumed = resumeSession(this.activeRecord, Date.now());
       this.activeRecord = resumed;
       this.postWorker({ type: 'UPDATE_RECORD', record: $state.snapshot(resumed) });
       await saveActiveSession($state.snapshot(resumed));
+      void this.startAudioForActive();
     }
   }
 
@@ -522,6 +567,8 @@ class JourneyStore {
     await this.loadHistory();
 
     this.lastCompletedSession = session;
+    synthEngine.stopAmbient();
+    void synthEngine.playChime('arrival');
     await webAdapter.setWindowTitle('Arrived · Meridian');
     await webAdapter.notify(
       `Arrived: ${this.selectedRoute.destination}`,
@@ -600,6 +647,7 @@ class JourneyStore {
       );
       if (remReal <= 0) {
         this.clearLayoverTimer();
+        void synthEngine.playChime('layover');
         void webAdapter.notify(
           'Layover Complete',
           'Ready to board your connecting leg.',
@@ -647,6 +695,8 @@ class JourneyStore {
 
   resetToIdle(): void {
     this.clearLayoverTimer();
+    synthEngine.stopAmbient();
+    this.audioBlocked = false;
     this.postWorker({ type: 'STOP' });
     this.activeRecord = null;
     this.lastCompletedSession = null;

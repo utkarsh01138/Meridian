@@ -9,6 +9,8 @@
     Play,
     Scan,
     Square,
+    Volume2,
+    VolumeX,
     ZoomIn,
     ZoomOut,
   } from '@lucide/svelte';
@@ -210,6 +212,28 @@
           Pause
         {/if}
       </button>
+
+      <button
+        class="ctrl-btn"
+        onclick={() => journey.toggleMute()}
+        title="M: Mute / Unmute Audio"
+        aria-label="Mute or Unmute Audio"
+      >
+        {#if journey.muted}
+          <VolumeX size={16} />
+        {:else}
+          <Volume2 size={16} />
+        {/if}
+      </button>
+
+      {#if journey.audioBlocked}
+        <button
+          class="ctrl-btn audio-pill"
+          onclick={() => journey.resumeBlockedAudio()}
+        >
+          Click to resume audio
+        </button>
+      {/if}
 
       <button
         class="ctrl-btn"
@@ -456,6 +480,12 @@
   .ctrl-btn.danger {
     margin-left: auto;
     color: #fca5a5;
+  }
+
+  .ctrl-btn.audio-pill {
+    border-color: var(--accent);
+    color: var(--accent);
+    background: var(--accent-dim);
   }
 
   /* Tiling WM Mini-HUD / narrow split support */

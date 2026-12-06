@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Download, Globe, Layers, Palette, Stamp, Trash2, X } from '@lucide/svelte';
+  import { Download, Globe, Layers, Palette, Stamp, Trash2, Volume2, X } from '@lucide/svelte';
   import { renderEarthCanvas } from '../../renderers/earthCanvas';
   import { journey, TIME_SCALES, type ThemeId } from '../stores/journey.svelte';
 
@@ -227,6 +227,40 @@
         >
           {journey.realisticScaling ? 'Realistic Duration' : 'Scaled Duration'}
         </button>
+      </div>
+    </div>
+
+    <div class="drawer-section">
+      <h3><Volume2 size={15} /> Audio</h3>
+      <div class="audio-sliders">
+        <label class="slider-row">
+          <span>Ambient ({Math.round(journey.ambientVolume * 100)}%)</span>
+          <input
+            type="range"
+            min="0"
+            max="1"
+            step="0.05"
+            value={journey.ambientVolume}
+            oninput={(e) =>
+              journey.setAmbientVolume(
+                Number((e.currentTarget as HTMLInputElement).value),
+              )}
+          />
+        </label>
+        <label class="slider-row">
+          <span>Chimes ({Math.round(journey.chimeVolume * 100)}%)</span>
+          <input
+            type="range"
+            min="0"
+            max="1"
+            step="0.05"
+            value={journey.chimeVolume}
+            oninput={(e) =>
+              journey.setChimeVolume(
+                Number((e.currentTarget as HTMLInputElement).value),
+              )}
+          />
+        </label>
       </div>
     </div>
 
@@ -495,5 +529,25 @@
     background: rgba(239, 68, 68, 0.18);
     border-color: #ef4444;
     font-weight: 600;
+  }
+
+  .audio-sliders {
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+  }
+
+  .slider-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.75rem;
+    font-size: 0.8rem;
+    color: var(--fg-muted);
+  }
+
+  .slider-row input[type='range'] {
+    width: 130px;
+    accent-color: var(--accent);
   }
 </style>

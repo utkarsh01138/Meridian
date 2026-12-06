@@ -74,6 +74,8 @@
         e.preventDefault();
         void journey.togglePause();
       }
+    } else if (e.key === 'm' || e.key === 'M') {
+      journey.toggleMute();
     } else if (e.key === 'v' || e.key === 'V') {
       journey.toggleViewLayer();
     } else if (e.key === 'a' || e.key === 'A') {
@@ -109,7 +111,7 @@
     {#if journey.timeScale > 1}
       <span class="dev-pill">{journey.timeScale}× DEV</span>
     {:else}
-      <span class="hotkey-hint">Space · V · F · A</span>
+      <span class="hotkey-hint">Space · M · V · F · A</span>
     {/if}
   </header>
 
