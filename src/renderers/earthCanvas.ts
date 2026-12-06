@@ -92,6 +92,7 @@ function computeViewport(
   zoomMultiplier: number,
   width: number,
   height: number,
+  dpr: number,
 ): Viewport {
   const aspect = width / Math.max(1, height);
   const zMult = Math.max(0.25, Math.min(8, zoomMultiplier));
@@ -115,7 +116,10 @@ function computeViewport(
     const spanX = Math.min(0.6, Math.max(0.008, 0.035 / zMult));
     const spanY = spanX / aspect;
     const clampedCy = Math.max(spanY / 2, Math.min(1 - spanY / 2, cy));
-    const zoom = Math.max(4, Math.min(10, Math.round(Math.log2((width / 256) * (1 / spanX)))));
+    const zoom = Math.max(
+      4,
+      Math.min(12, Math.ceil(Math.log2(((width * dpr) / 256) * (1 / spanX)))),
+    );
     return {
       minX: cx - spanX / 2,
       maxX: cx + spanX / 2,
@@ -170,7 +174,10 @@ function computeViewport(
   cy = Math.max(spanY / 2, Math.min(1 - spanY / 2, cy));
 
   const worldTiles = Math.max(1, 1 / spanX);
-  const zoom = Math.max(2, Math.min(8, Math.round(Math.log2((width / 256) * worldTiles))));
+  const zoom = Math.max(
+    2,
+    Math.min(11, Math.ceil(Math.log2(((width * dpr) / 256) * worldTiles))),
+  );
 
   return {
     minX: cx - spanX / 2,
@@ -208,11 +215,13 @@ type TileEntry =
 
 const tileCache = new Map<string, TileEntry>();
 
-function drawSatelliteTiles(
+function drawTileLayer(
   ctx: CanvasRenderingContext2D,
   vp: Viewport,
   width: number,
   height: number,
+  layerKey: string,
+  urlBuilder: (z: number, x: number, y: number) => string,
   onTileLoad?: () => void,
 ): boolean {
   if (typeof navigator !== 'undefined' && !navigator.onLine) return false;
@@ -230,7 +239,7 @@ function drawSatelliteTiles(
   for (let ty = tyStart; ty <= tyEnd; ty++) {
     for (let txRaw = txStart; txRaw <= txEnd; txRaw++) {
       const tx = ((txRaw % n) + n) % n;
-      const key = `${z}/${ty}/${tx}`;
+      const key = `${layerKey}:${z}/${ty}/${tx}`;
       let entry = tileCache.get(key);
 
       if (!entry) {
@@ -245,7 +254,7 @@ function drawSatelliteTiles(
         img.onerror = () => {
           tileCache.set(key, { status: 'error' });
         };
-        img.src = `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${ty}/${tx}`;
+        img.src = urlBuilder(z, tx, ty);
       }
 
       if (entry.status === 'ready') {
@@ -377,6 +386,7 @@ export function renderEarthCanvas(
   const { ctx, width, height } = prep;
   const colors = readThemeColors(canvas);
 
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
   const frameMode = options.frameMode ?? 'framed';
   const mapStyle = options.mapStyle ?? 'satellite';
   const vp = computeViewport(
@@ -386,6 +396,7 @@ export function renderEarthCanvas(
     options.zoomMultiplier ?? 1,
     width,
     height,
+    dpr,
   );
 
   // 1. Ocean background
@@ -411,13 +422,34 @@ export function renderEarthCanvas(
     ctx.stroke();
   }
 
-  // 3. Satellite Tile Overlay (when online & satellite mode selected)
+  // 3. Satellite Tile Overlay + CartoDB Place Labels (when online & satellite mode selected)
   if (mapStyle === 'satellite') {
-    const hasTiles = drawSatelliteTiles(ctx, vp, width, height, options.onTileLoad);
+    const hasTiles = drawTileLayer(
+      ctx,
+      vp,
+      width,
+      height,
+      'esri-sat',
+      (z, x, y) =>
+        `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`,
+      options.onTileLoad,
+    );
     if (hasTiles) {
       // Subtle dark-mode grade so cyan/white HUD lines remain crisp
-      ctx.fillStyle = 'rgba(5, 10, 20, 0.28)';
+      ctx.fillStyle = 'rgba(5, 10, 20, 0.25)';
       ctx.fillRect(0, 0, width, height);
+
+      // Real geographic & city labels overlay
+      drawTileLayer(
+        ctx,
+        vp,
+        width,
+        height,
+        'carto-labels',
+        (z, x, y) =>
+          `https://basemaps.cartocdn.com/dark_only_labels/${z}/${x}/${y}.png`,
+        options.onTileLoad,
+      );
     }
   }
 
@@ -444,15 +476,15 @@ export function renderEarthCanvas(
     drawDayNightTerminator(ctx, vp, width, height, options.now ?? new Date());
   }
 
-  // 5.5 Place/City labels when zoomed in (Track / Framed)
-  if (frameMode !== 'world' && vp.zoom >= 4) {
+  // 5.5 Offline Airport City Labels (when zoomed in)
+  if (frameMode !== 'world' && vp.zoom >= 3) {
     const airports = getAirports();
     const placed: [number, number][] = [];
-    const minSpacing = 90;
+    const minSpacing = 85;
     const originCode = options.route?.origin;
     const destCode = options.route?.destination;
 
-    ctx.font = '500 10px Inter, system-ui, sans-serif';
+    ctx.font = '600 10px Inter, system-ui, sans-serif';
     for (const apt of airports) {
       if (apt.iata === originCode || apt.iata === destCode) continue;
       const [px, py] = projectToViewport(apt.lon, apt.lat, vp, width, height);
@@ -465,13 +497,16 @@ export function renderEarthCanvas(
 
       placed.push([px, py]);
       ctx.fillStyle = colors.fg;
-      ctx.globalAlpha = 0.45;
+      ctx.globalAlpha = 0.6;
       ctx.beginPath();
-      ctx.arc(px, py, 1.8, 0, Math.PI * 2);
+      ctx.arc(px, py, 2, 0, Math.PI * 2);
       ctx.fill();
 
-      ctx.globalAlpha = 0.72;
-      ctx.fillText(apt.city, px + 5, py + 3);
+      ctx.globalAlpha = 0.85;
+      ctx.strokeStyle = 'rgba(5, 10, 20, 0.85)';
+      ctx.lineWidth = 2.5;
+      ctx.strokeText(apt.city, px + 6, py + 3);
+      ctx.fillText(apt.city, px + 6, py + 3);
       if (placed.length >= 24) break;
     }
     ctx.globalAlpha = 1;

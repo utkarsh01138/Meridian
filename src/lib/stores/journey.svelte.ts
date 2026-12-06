@@ -249,7 +249,9 @@ class JourneyStore {
   }
 
   async loadHistory(): Promise<void> {
-    this.sessions = await db.sessions.orderBy('startTimestamp').reverse().toArray();
+    const all = await db.sessions.toArray();
+    all.sort((a, b) => b.endTimestamp - a.endTimestamp);
+    this.sessions = all;
     this.stamps = await db.stamps.toArray();
   }
 
