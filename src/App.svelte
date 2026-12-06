@@ -7,7 +7,8 @@
   import CheckIn from './lib/components/CheckIn.svelte';
   import Sidebar from './lib/components/Sidebar.svelte';
   import { journey } from './lib/stores/journey.svelte';
-  import { renderEarthCanvas } from './renderers/earthCanvas';
+  import { getAirportByIata, getReachableAirports } from './modes/routes';
+  import { renderEarthCanvas, type ReachPreview } from './renderers/earthCanvas';
   import { renderSpaceCanvas } from './renderers/spaceCanvas';
 
   let bgCanvas = $state<HTMLCanvasElement | null>(null);
@@ -34,12 +35,42 @@
         progress: isArrived ? 1 : 0,
       });
     } else {
+      let reachPreview: ReachPreview | null = null;
+      if (
+        journey.journeyState === 'IDLE' &&
+        !journey.exploreAtlasOnly &&
+        journey.idleTimeFilterActive
+      ) {
+        const originCode =
+          journey.continuousTravel && journey.currentLocationCode
+            ? journey.currentLocationCode
+            : journey.selectedRoute.origin;
+        const originApt = getAirportByIata(originCode);
+        if (originApt) {
+          const reachable = getReachableAirports(
+            originCode,
+            journey.rangeMinMin,
+            journey.rangeMaxMin,
+          );
+          const maxKm = Math.max(
+            400,
+            Math.round(((journey.rangeMaxMin - 15) / 60) * 880),
+          );
+          reachPreview = {
+            origin: { lat: originApt.lat, lon: originApt.lon },
+            maxKm,
+            targets: reachable.map((r) => r.airport),
+          };
+        }
+      }
+
       renderEarthCanvas(bgCanvas, {
         route: journey.selectedRoute,
         progress: isArrived ? 1 : 0,
         frameMode: isArrived || isBoarding ? 'framed' : 'world',
         mapStyle: journey.mapStyle,
         atlasRoutes: journey.showAtlasOnMap ? journey.completedFlightRoutes : [],
+        reachPreview,
         onTileLoad: () => drawIdleBg(),
       });
     }
@@ -52,6 +83,10 @@
     void journey.theme;
     void journey.mapStyle;
     void journey.showAtlasOnMap;
+    void journey.rangeMinMin;
+    void journey.rangeMaxMin;
+    void journey.idleTimeFilterActive;
+    void journey.exploreAtlasOnly;
     drawIdleBg();
   });
 

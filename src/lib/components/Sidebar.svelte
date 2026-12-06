@@ -236,21 +236,6 @@
             <span class="toggle-knob"></span>
           </span>
         </button>
-
-        <button
-          class="setting-row"
-          role="switch"
-          aria-checked={journey.realisticScaling}
-          onclick={() => journey.setRealisticScaling(!journey.realisticScaling)}
-        >
-          <div class="setting-text">
-            <span class="setting-title">Distance-Locked Duration</span>
-            <span class="setting-desc">Match focus timer to real flight time</span>
-          </div>
-          <span class="toggle-pill" class:on={journey.realisticScaling}>
-            <span class="toggle-knob"></span>
-          </span>
-        </button>
       </div>
     </div>
 

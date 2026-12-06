@@ -92,6 +92,79 @@ export function getCuratedFlightRoutes(): (Route & { band: RouteBand })[] {
   return routes;
 }
 
+export function computeFlightDurationMin(distanceKm: number): number {
+  return Math.max(15, Math.round((distanceKm / 880) * 60 + 15));
+}
+
+export interface ReachableDestination {
+  airport: Airport;
+  distanceKm: number;
+  durationMin: number;
+  route: Route;
+}
+
+export function getReachableAirports(
+  originIata: string,
+  minMin: number,
+  maxMin: number,
+): ReachableDestination[] {
+  const origin = getAirportByIata(originIata);
+  if (!origin) return [];
+  const wpA = { lat: origin.lat, lon: origin.lon, name: origin.city };
+  const results: ReachableDestination[] = [];
+
+  for (const apt of airports) {
+    if (apt.iata === origin.iata) continue;
+    const wpB = { lat: apt.lat, lon: apt.lon, name: apt.city };
+    const distanceKm = Math.round(haversineKm(wpA, wpB));
+    const durationMin = computeFlightDurationMin(distanceKm);
+    if (durationMin >= minMin && durationMin <= maxMin) {
+      results.push({
+        airport: apt,
+        distanceKm,
+        durationMin,
+        route: {
+          id: `flt-${origin.iata.toLowerCase()}-${apt.iata.toLowerCase()}`,
+          mode: 'flight',
+          name: `${origin.city} -> ${apt.city}`,
+          origin: origin.iata,
+          destination: apt.iata,
+          distanceKm,
+          geometryType: 'great_circle',
+          waypoints: [wpA, wpB],
+          suggestedDurationMin: durationMin,
+        },
+      });
+    }
+  }
+
+  results.sort((a, b) => a.durationMin - b.durationMin);
+  return results;
+}
+
+export function searchAirports(
+  query: string,
+  excludeIata?: string,
+  limit = 40,
+): Airport[] {
+  const q = query.trim().toLowerCase();
+  if (!q) return [];
+  const ex = excludeIata?.toUpperCase();
+  const matches: Airport[] = [];
+  for (const a of airports) {
+    if (ex && a.iata === ex) continue;
+    if (
+      a.iata.toLowerCase().includes(q) ||
+      a.city.toLowerCase().includes(q) ||
+      a.name.toLowerCase().includes(q)
+    ) {
+      matches.push(a);
+      if (matches.length >= limit) break;
+    }
+  }
+  return matches;
+}
+
 export function getRandomFlightRoute(): Route {
   const curated = getCuratedFlightRoutes();
   const idx = Math.floor(Math.random() * curated.length);

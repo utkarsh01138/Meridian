@@ -9,11 +9,17 @@ import {
   toRadians,
 } from '../engine/pathMath';
 import type { Route, Waypoint } from '../engine/types';
-import { getAirports } from '../modes/routes';
+import { getAirports, type Airport } from '../modes/routes';
 import { prepareCanvas, readThemeColors } from './themeColors';
 
 export type MapStyle = 'satellite' | 'vector';
 export type FrameMode = 'follow' | 'framed' | 'world';
+
+export interface ReachPreview {
+  origin: Waypoint;
+  maxKm: number;
+  targets: Airport[];
+}
 
 export interface EarthRenderOptions {
   route: Route | null;
@@ -24,6 +30,7 @@ export interface EarthRenderOptions {
   mapStyle?: MapStyle;
   frameMode?: FrameMode;
   zoomMultiplier?: number;
+  reachPreview?: ReachPreview | null;
   onTileLoad?: () => void;
 }
 
@@ -93,17 +100,59 @@ function computeViewport(
   width: number,
   height: number,
   dpr: number,
+  reachPreview?: ReachPreview | null,
 ): Viewport {
   const aspect = width / Math.max(1, height);
   const zMult = Math.max(0.25, Math.min(8, zoomMultiplier));
 
+  if (reachPreview && reachPreview.maxKm < 14000) {
+    // Frame around origin + max reachability radius so the map shrinks to reachable places
+    const latDeg = Math.min(75, Math.max(6, (reachPreview.maxKm / 111.32) * 1.35));
+    const cosLat = Math.max(0.25, Math.cos(toRadians(reachPreview.origin.lat)));
+    const lonDeg = Math.min(175, latDeg / cosLat);
+
+    let spanX = (lonDeg * 2) / 360;
+    let spanY = spanX / aspect;
+    const minSpanY =
+      latToMercY(clampLat(reachPreview.origin.lat - latDeg)) -
+      latToMercY(clampLat(reachPreview.origin.lat + latDeg));
+    if (spanY < minSpanY) {
+      spanY = minSpanY;
+      spanX = spanY * aspect;
+    }
+    if (spanX > 1) {
+      spanX = 1;
+      spanY = spanX / aspect;
+    }
+    const cx = lonToMercX(reachPreview.origin.lon);
+    const cy = Math.max(
+      spanY / 2,
+      Math.min(1 - spanY / 2, latToMercY(reachPreview.origin.lat)),
+    );
+    const zoom = Math.max(
+      3,
+      Math.min(9, Math.ceil(Math.log2(((width * dpr) / 256) * (1 / spanX)))),
+    );
+    return {
+      minX: cx - spanX / 2,
+      maxX: cx + spanX / 2,
+      minY: cy - spanY / 2,
+      maxY: cy + spanY / 2,
+      zoom,
+    };
+  }
+
   if (frameMode === 'world' || !route || route.waypoints.length < 2) {
-    // Full world Mercator centered
+    // Full world Mercator centered — compute sharp tile zoom from canvas pixels
     const spanX = 1;
     const spanY = spanX / aspect;
     const minY = Math.max(0, 0.5 - spanY / 2);
     const maxY = Math.min(1, 0.5 + spanY / 2);
-    return { minX: 0, maxX: 1, minY, maxY, zoom: 2 };
+    const zoom = Math.max(
+      3,
+      Math.min(5, Math.ceil(Math.log2((width * dpr) / 256))),
+    );
+    return { minX: 0, maxX: 1, minY, maxY, zoom };
   }
 
   const origin = route.waypoints[0];
@@ -397,6 +446,7 @@ export function renderEarthCanvas(
     width,
     height,
     dpr,
+    options.reachPreview,
   );
 
   // 1. Ocean background
@@ -522,6 +572,19 @@ export function renderEarthCanvas(
         const arc = sampleGreatCircle(r.waypoints[0], r.waypoints[1], 40);
         drawPolylineWithAntimeridian(ctx, arc, vp, width, height);
       }
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  // 6.5 Reachability preview dots (when browsing by time range in IDLE)
+  if (options.reachPreview) {
+    ctx.fillStyle = colors.accent;
+    for (const apt of options.reachPreview.targets) {
+      const [rx, ry] = projectToViewport(apt.lon, apt.lat, vp, width, height);
+      ctx.globalAlpha = 0.75;
+      ctx.beginPath();
+      ctx.arc(rx, ry, 2.8, 0, Math.PI * 2);
+      ctx.fill();
     }
     ctx.globalAlpha = 1;
   }
