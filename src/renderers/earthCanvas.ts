@@ -2,6 +2,7 @@ import { feature } from 'topojson-client';
 import type { Topology, GeometryCollection } from 'topojson-specification';
 import worldTopoRaw from '../../data/maps/world-110m.topojson?raw';
 import {
+  destinationPoint,
   getSubsolarPoint,
   sampleGreatCircle,
   slerpGreatCircle,
@@ -17,6 +18,7 @@ export type FrameMode = 'follow' | 'framed' | 'world';
 
 export interface ReachPreview {
   origin: Waypoint;
+  minKm?: number;
   maxKm: number;
   targets: Airport[];
 }
@@ -30,6 +32,7 @@ export interface EarthRenderOptions {
   mapStyle?: MapStyle;
   frameMode?: FrameMode;
   zoomMultiplier?: number;
+  panOffset?: { dx: number; dy: number };
   reachPreview?: ReachPreview | null;
   onTileLoad?: () => void;
 }
@@ -143,16 +146,22 @@ function computeViewport(
   }
 
   if (frameMode === 'world' || !route || route.waypoints.length < 2) {
-    // Full world Mercator centered — compute sharp tile zoom from canvas pixels
-    const spanX = 1;
+    // Full world Mercator centered — supports zoomMultiplier & pan when exploring
+    const spanX = Math.min(1, Math.max(0.03, 1 / zMult));
     const spanY = spanX / aspect;
-    const minY = Math.max(0, 0.5 - spanY / 2);
-    const maxY = Math.min(1, 0.5 + spanY / 2);
+    const cx = 0.5;
+    const cy = Math.max(spanY / 2, Math.min(1 - spanY / 2, 0.5));
     const zoom = Math.max(
       3,
-      Math.min(5, Math.ceil(Math.log2((width * dpr) / 256))),
+      Math.min(10, Math.ceil(Math.log2(((width * dpr) / 256) * (1 / spanX)))),
     );
-    return { minX: 0, maxX: 1, minY, maxY, zoom };
+    return {
+      minX: cx - spanX / 2,
+      maxX: cx + spanX / 2,
+      minY: cy - spanY / 2,
+      maxY: cy + spanY / 2,
+      zoom,
+    };
   }
 
   const origin = route.waypoints[0];
@@ -442,7 +451,7 @@ export function renderEarthCanvas(
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   const frameMode = options.frameMode ?? 'framed';
   const mapStyle = options.mapStyle ?? 'satellite';
-  const vp = computeViewport(
+  const baseVp = computeViewport(
     options.route,
     options.progress,
     frameMode,
@@ -452,6 +461,22 @@ export function renderEarthCanvas(
     dpr,
     options.reachPreview,
   );
+
+  // Apply interactive pan offset (clamped vertically to Mercator [0, 1])
+  const pan = options.panOffset;
+  const spanY = baseVp.maxY - baseVp.minY;
+  let minY = baseVp.minY + (pan?.dy ?? 0);
+  if (minY < 0) minY = 0;
+  if (minY + spanY > 1) minY = Math.max(0, 1 - spanY);
+  const vp: Viewport = pan
+    ? {
+        ...baseVp,
+        minX: baseVp.minX + pan.dx,
+        maxX: baseVp.maxX + pan.dx,
+        minY,
+        maxY: minY + spanY,
+      }
+    : baseVp;
 
   // 1. Ocean background
   ctx.fillStyle = colors.mapOcean;
@@ -535,15 +560,15 @@ export function renderEarthCanvas(
   if (frameMode !== 'world' && vp.zoom >= 3) {
     const airports = getAirports();
     const placed: [number, number][] = [];
-    const minSpacing = 85;
+    const minSpacing = 105;
     const originCode = options.route?.origin;
     const destCode = options.route?.destination;
 
-    ctx.font = '600 10px Inter, system-ui, sans-serif';
+    ctx.font = '600 12.5px Inter, system-ui, sans-serif';
     for (const apt of airports) {
       if (apt.iata === originCode || apt.iata === destCode) continue;
       const [px, py] = projectToViewport(apt.lon, apt.lat, vp, width, height);
-      if (px < 12 || px > width - 60 || py < 14 || py > height - 12) continue;
+      if (px < 12 || px > width - 70 || py < 16 || py > height - 12) continue;
 
       const tooClose = placed.some(
         ([ox, oy]) => Math.hypot(px - ox, py - oy) < minSpacing,
@@ -552,16 +577,17 @@ export function renderEarthCanvas(
 
       placed.push([px, py]);
       ctx.fillStyle = colors.fg;
-      ctx.globalAlpha = 0.6;
+      ctx.globalAlpha = 0.85;
       ctx.beginPath();
-      ctx.arc(px, py, 2, 0, Math.PI * 2);
+      ctx.arc(px, py, 2.5, 0, Math.PI * 2);
       ctx.fill();
 
-      ctx.globalAlpha = 0.85;
-      ctx.strokeStyle = 'rgba(5, 10, 20, 0.85)';
-      ctx.lineWidth = 2.5;
-      ctx.strokeText(apt.city, px + 6, py + 3);
-      ctx.fillText(apt.city, px + 6, py + 3);
+      ctx.globalAlpha = 0.96;
+      ctx.strokeStyle = 'rgba(4, 8, 16, 0.92)';
+      ctx.lineWidth = 3.5;
+      ctx.lineJoin = 'round';
+      ctx.strokeText(apt.city, px + 7, py + 4);
+      ctx.fillText(apt.city, px + 7, py + 4);
       if (placed.length >= 24) break;
     }
     ctx.globalAlpha = 1;
@@ -581,14 +607,72 @@ export function renderEarthCanvas(
     ctx.globalAlpha = 1;
   }
 
-  // 6.5 Reachability preview dots (when browsing by time range in IDLE)
+  // 6.5 Reachability translucent ring & target dots (when browsing by time range in IDLE)
   if (options.reachPreview) {
+    const { origin, minKm = 0, maxKm, targets } = options.reachPreview;
+
+    const sampleRing = (km: number): [number, number][] => {
+      const pts: [number, number][] = [];
+      for (let b = 0; b <= 72; b++) {
+        const wp = destinationPoint(origin, (b / 72) * 360, km);
+        pts.push(projectToViewport(wp.lon, wp.lat, vp, width, height));
+      }
+      return pts;
+    };
+
+    const traceRing = (pts: [number, number][], reverse = false) => {
+      const len = pts.length;
+      if (len === 0) return;
+      const start = reverse ? pts[len - 1] : pts[0];
+      ctx.moveTo(start[0], start[1]);
+      for (let i = 1; i < len; i++) {
+        const idx = reverse ? len - 1 - i : i;
+        const prevIdx = reverse ? len - i : i - 1;
+        if (Math.abs(pts[idx][0] - pts[prevIdx][0]) > width * 0.45) {
+          ctx.moveTo(pts[idx][0], pts[idx][1]);
+        } else {
+          ctx.lineTo(pts[idx][0], pts[idx][1]);
+        }
+      }
+    };
+
+    const outerPts = sampleRing(maxKm);
+    const innerPts = minKm > 50 ? sampleRing(minKm) : [];
+
+    // Translucent annulus fill between minKm and maxKm
+    ctx.save();
+    ctx.beginPath();
+    traceRing(outerPts, false);
+    if (innerPts.length > 0) {
+      traceRing(innerPts, true);
+    }
     ctx.fillStyle = colors.accent;
-    for (const apt of options.reachPreview.targets) {
-      const [rx, ry] = projectToViewport(apt.lon, apt.lat, vp, width, height);
-      ctx.globalAlpha = 0.75;
+    ctx.globalAlpha = 0.1;
+    ctx.fill('evenodd');
+
+    // Crisp dashed outer & inner range borders
+    ctx.globalAlpha = 0.55;
+    ctx.strokeStyle = colors.accent;
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([5, 5]);
+    ctx.beginPath();
+    traceRing(outerPts, false);
+    ctx.stroke();
+
+    if (innerPts.length > 0) {
+      ctx.globalAlpha = 0.38;
       ctx.beginPath();
-      ctx.arc(rx, ry, 2.8, 0, Math.PI * 2);
+      traceRing(innerPts, false);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    ctx.fillStyle = colors.accent;
+    for (const apt of targets) {
+      const [rx, ry] = projectToViewport(apt.lon, apt.lat, vp, width, height);
+      ctx.globalAlpha = 0.8;
+      ctx.beginPath();
+      ctx.arc(rx, ry, 3, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.globalAlpha = 1;

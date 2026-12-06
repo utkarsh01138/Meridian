@@ -52,12 +52,17 @@
             journey.rangeMinMin,
             journey.rangeMaxMin,
           );
+          const minKm = Math.max(
+            0,
+            Math.round(((journey.rangeMinMin - 15) / 60) * 880),
+          );
           const maxKm = Math.max(
             400,
             Math.round(((journey.rangeMaxMin - 15) / 60) * 880),
           );
           reachPreview = {
             origin: { lat: originApt.lat, lon: originApt.lon },
+            minKm,
             maxKm,
             targets: reachable.map((r) => r.airport),
           };
@@ -69,6 +74,10 @@
         progress: isArrived ? 1 : 0,
         frameMode: isArrived || isBoarding ? 'framed' : 'world',
         mapStyle: journey.mapStyle,
+        zoomMultiplier: journey.exploreAtlasOnly ? journey.zoomMultiplier : 1,
+        panOffset: journey.exploreAtlasOnly
+          ? { dx: journey.panX, dy: journey.panY }
+          : undefined,
         atlasRoutes: journey.showAtlasOnMap ? journey.completedFlightRoutes : [],
         reachPreview,
         onTileLoad: () => drawIdleBg(),
@@ -87,6 +96,9 @@
     void journey.rangeMaxMin;
     void journey.idleTimeFilterActive;
     void journey.exploreAtlasOnly;
+    void journey.zoomMultiplier;
+    void journey.panX;
+    void journey.panY;
     drawIdleBg();
   });
 

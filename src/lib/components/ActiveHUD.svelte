@@ -1,5 +1,6 @@
 <script lang="ts">
   import {
+    Crosshair,
     Eye,
     EyeOff,
     Maximize2,
@@ -17,6 +18,8 @@
   import { formatDurationMs, journey } from '../stores/journey.svelte';
 
   let canvasEl = $state<HTMLCanvasElement | null>(null);
+  let dragging = $state(false);
+  let lastPointer = { x: 0, y: 0 };
 
   const isPaused = $derived(journey.journeyState === 'PAUSED');
   const pctText = $derived(`${Math.round(journey.progress * 100)}%`);
@@ -97,6 +100,7 @@
         mapStyle: journey.mapStyle,
         frameMode: journey.frameMode,
         zoomMultiplier: journey.zoomMultiplier,
+        panOffset: { dx: journey.panX, dy: journey.panY },
         onTileLoad: () => draw(),
       });
     }
@@ -110,15 +114,43 @@
     void journey.mapStyle;
     void journey.frameMode;
     void journey.zoomMultiplier;
+    void journey.panX;
+    void journey.panY;
     void journey.showAtlasOnMap;
     draw();
   });
 
   function handleWheel(e: WheelEvent) {
-    if (journey.selectedMode !== 'flight' || journey.frameMode === 'world') return;
+    if (journey.selectedMode !== 'flight') return;
     e.preventDefault();
     if (e.deltaY < 0) journey.zoomIn();
     else journey.zoomOut();
+  }
+
+  function handlePointerDown(e: PointerEvent) {
+    if (journey.selectedMode !== 'flight') return;
+    dragging = true;
+    lastPointer = { x: e.clientX, y: e.clientY };
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+  }
+
+  function handlePointerMove(e: PointerEvent) {
+    if (!dragging || !canvasEl) return;
+    const rect = canvasEl.getBoundingClientRect();
+    const dxPx = e.clientX - lastPointer.x;
+    const dyPx = e.clientY - lastPointer.y;
+    lastPointer = { x: e.clientX, y: e.clientY };
+
+    // Scale drag speed to current zoom level
+    const sens = 1 / (Math.max(1, rect.width) * journey.zoomMultiplier * 1.4);
+    journey.panX -= dxPx * sens;
+    journey.panY -= dyPx * sens;
+  }
+
+  function handlePointerUp(e: PointerEvent) {
+    if (!dragging) return;
+    dragging = false;
+    (e.currentTarget as HTMLElement).releasePointerCapture?.(e.pointerId);
   }
 
   $effect(() => {
@@ -140,7 +172,17 @@
 
 <section class="hud-shell" class:pure={journey.viewLayer === 'pure'}>
   {#if journey.viewLayer === 'map'}
-    <div class="canvas-wrap" onwheel={handleWheel}>
+    <div
+      class="canvas-wrap"
+      class:dragging
+      role="application"
+      aria-label="Interactive Map Viewport"
+      onwheel={handleWheel}
+      onpointerdown={handlePointerDown}
+      onpointermove={handlePointerMove}
+      onpointerup={handlePointerUp}
+      onpointercancel={handlePointerUp}
+    >
       <canvas bind:this={canvasEl} class="telemetry-canvas"></canvas>
 
       {#if journey.selectedMode === 'flight'}
@@ -151,7 +193,7 @@
               class:active={journey.frameMode === 'framed'}
               onclick={() => {
                 journey.frameMode = 'framed';
-                journey.zoomMultiplier = 1;
+                journey.resetCamera();
               }}
             >
               Route
@@ -161,7 +203,7 @@
               class:active={journey.frameMode === 'follow'}
               onclick={() => {
                 journey.frameMode = 'follow';
-                journey.zoomMultiplier = 1;
+                journey.resetCamera();
               }}
             >
               Track
@@ -171,33 +213,41 @@
               class:active={journey.frameMode === 'world'}
               onclick={() => {
                 journey.frameMode = 'world';
-                journey.zoomMultiplier = 1;
+                journey.resetCamera();
               }}
             >
               Globe
             </button>
           </div>
 
-          {#if journey.frameMode !== 'world'}
-            <div class="zoom-group">
+          <div class="zoom-group">
+            <button
+              class="map-icon-btn"
+              onclick={() => journey.zoomIn()}
+              title="Zoom In"
+              aria-label="Zoom In"
+            >
+              <ZoomIn size={14} />
+            </button>
+            <button
+              class="map-icon-btn"
+              onclick={() => journey.zoomOut()}
+              title="Zoom Out"
+              aria-label="Zoom Out"
+            >
+              <ZoomOut size={14} />
+            </button>
+            {#if journey.panX !== 0 || journey.panY !== 0 || journey.zoomMultiplier !== 1}
               <button
                 class="map-icon-btn"
-                onclick={() => journey.zoomIn()}
-                title="Zoom In"
-                aria-label="Zoom In"
+                onclick={() => journey.resetCamera()}
+                title="Recenter camera"
+                aria-label="Recenter camera"
               >
-                <ZoomIn size={14} />
+                <Crosshair size={14} />
               </button>
-              <button
-                class="map-icon-btn"
-                onclick={() => journey.zoomOut()}
-                title="Zoom Out"
-                aria-label="Zoom Out"
-              >
-                <ZoomOut size={14} />
-              </button>
-            </div>
-          {/if}
+            {/if}
+          </div>
         </div>
       {/if}
 
@@ -347,6 +397,12 @@
     border: 1px solid var(--border);
     border-radius: 14px;
     overflow: hidden;
+    cursor: grab;
+    touch-action: none;
+  }
+
+  .canvas-wrap.dragging {
+    cursor: grabbing;
   }
 
   .telemetry-canvas {

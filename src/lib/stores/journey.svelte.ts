@@ -92,6 +92,8 @@ class JourneyStore {
   mapStyle = $state<MapStyle>('satellite');
   frameMode = $state<FrameMode>('framed');
   zoomMultiplier = $state<number>(1);
+  panX = $state<number>(0);
+  panY = $state<number>(0);
   showAtlasOnMap = $state<boolean>(true);
   continuousTravel = $state<boolean>(true);
   exploreAtlasOnly = $state<boolean>(false);
@@ -347,14 +349,22 @@ class JourneyStore {
     else if (this.frameMode === 'follow') this.frameMode = 'world';
     else this.frameMode = 'framed';
     this.zoomMultiplier = 1;
+    this.panX = 0;
+    this.panY = 0;
+  }
+
+  resetCamera(): void {
+    this.zoomMultiplier = 1;
+    this.panX = 0;
+    this.panY = 0;
   }
 
   zoomIn(): void {
-    this.zoomMultiplier = Math.min(6, Number((this.zoomMultiplier * 1.4).toFixed(2)));
+    this.zoomMultiplier = Math.min(8, Number((this.zoomMultiplier * 1.35).toFixed(2)));
   }
 
   zoomOut(): void {
-    this.zoomMultiplier = Math.max(0.4, Number((this.zoomMultiplier / 1.4).toFixed(2)));
+    this.zoomMultiplier = Math.max(0.4, Number((this.zoomMultiplier / 1.35).toFixed(2)));
   }
 
   toggleMapStyle(): void {

@@ -45,6 +45,41 @@ export function bearingDeg(a: Waypoint, b: Waypoint): number {
   return (brng + 360) % 360;
 }
 
+/**
+ * Computes the destination waypoint given an origin, initial bearing (deg), and distance (km).
+ */
+export function destinationPoint(
+  origin: Waypoint,
+  bearingDegVal: number,
+  distanceKm: number,
+): Waypoint {
+  const delta = distanceKm / EARTH_RADIUS_KM;
+  const theta = toRadians(bearingDegVal);
+  const phi1 = toRadians(origin.lat);
+  const lambda1 = toRadians(origin.lon);
+
+  const sinPhi1 = Math.sin(phi1);
+  const cosPhi1 = Math.cos(phi1);
+  const sinDelta = Math.sin(delta);
+  const cosDelta = Math.cos(delta);
+
+  const phi2 = Math.asin(
+    Math.max(-1, Math.min(1, sinPhi1 * cosDelta + cosPhi1 * sinDelta * Math.cos(theta))),
+  );
+  const lambda2 =
+    lambda1 +
+    Math.atan2(
+      Math.sin(theta) * sinDelta * cosPhi1,
+      cosDelta - sinPhi1 * Math.sin(phi2),
+    );
+
+  let lonDeg = toDegrees(lambda2);
+  while (lonDeg > 180) lonDeg -= 360;
+  while (lonDeg < -180) lonDeg += 360;
+
+  return { lat: toDegrees(phi2), lon: lonDeg };
+}
+
 function latLonToCartesian(wp: Waypoint): [number, number, number] {
   const lat = toRadians(wp.lat);
   const lon = toRadians(wp.lon);
