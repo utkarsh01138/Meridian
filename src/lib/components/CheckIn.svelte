@@ -8,6 +8,7 @@
   } from '../../modes/geoRegions';
   import {
     buildFlightRoute,
+    getAirportByIata,
     getAirports,
     getReachableAirports,
     getSpaceMissions,
@@ -82,6 +83,11 @@
       return;
     }
     customDest = built.destination;
+    const destApt = getAirportByIata(built.destination);
+    if (destApt) {
+      destContinent = getContinentForCountry(destApt.country);
+      destCountry = destApt.country;
+    }
     journey.setRoute(built);
   }
 

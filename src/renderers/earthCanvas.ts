@@ -272,6 +272,7 @@ function drawTileLayer(
   layerKey: string,
   urlBuilder: (z: number, x: number, y: number) => string,
   onTileLoad?: () => void,
+  alpha = 1,
 ): boolean {
   if (typeof navigator !== 'undefined' && !navigator.onLine) return false;
 
@@ -284,6 +285,8 @@ function drawTileLayer(
   const tyEnd = Math.min(n - 1, Math.floor(vp.maxY * n));
 
   let drewAny = false;
+  ctx.save();
+  ctx.globalAlpha = alpha;
 
   for (let ty = tyStart; ty <= tyEnd; ty++) {
     for (let txRaw = txStart; txRaw <= txEnd; txRaw++) {
@@ -317,6 +320,7 @@ function drawTileLayer(
     }
   }
 
+  ctx.restore();
   return drewAny;
 }
 
@@ -489,7 +493,7 @@ export function renderEarthCanvas(
       ctx.fillStyle = 'rgba(5, 10, 20, 0.25)';
       ctx.fillRect(0, 0, width, height);
 
-      // Real geographic boundaries & place labels overlay (Esri companion layer, no API key)
+      // Real geographic boundaries & place labels overlay (softer in Globe mode)
       drawTileLayer(
         ctx,
         vp,
@@ -499,6 +503,7 @@ export function renderEarthCanvas(
         (z, x, y) =>
           `https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/${z}/${y}/${x}`,
         options.onTileLoad,
+        frameMode === 'world' ? 0.42 : 0.88,
       );
     }
   }
