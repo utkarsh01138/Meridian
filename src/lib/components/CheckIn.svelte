@@ -1,5 +1,6 @@
 <script lang="ts">
   import { Car, Eye, Plane, Rocket, Search, Ship, Shuffle, TrainFront, Zap, Play } from '@lucide/svelte';
+  import AvionicsSelect from './AvionicsSelect.svelte';
   import {
     CONTINENTS,
     getContinentForCountry,
@@ -338,11 +339,13 @@
           </p>
         {:else}
           <div class="region-row">
-            <select
-              class="select-input compact"
+            <AvionicsSelect
+              compact
+              ariaLabel="Destination Continent"
               value={destContinent}
-              onchange={(e) => {
-                destContinent = (e.currentTarget as HTMLSelectElement).value as Continent;
+              options={availableContinents.map((c) => ({ value: c, label: c }))}
+              onchange={(val) => {
+                destContinent = val as Continent;
                 const firstCountry = countriesInContinent[0]?.code;
                 if (firstCountry) {
                   destCountry = firstCountry;
@@ -352,46 +355,35 @@
                   if (firstApt) selectFlightDestination(firstApt.iata);
                 }
               }}
-              aria-label="Destination Continent"
-            >
-              {#each availableContinents as c (c)}
-                <option value={c}>{c}</option>
-              {/each}
-            </select>
+            />
 
-            <select
-              class="select-input compact"
+            <AvionicsSelect
+              compact
+              ariaLabel="Destination Country"
               value={destCountry}
-              onchange={(e) => {
-                destCountry = (e.currentTarget as HTMLSelectElement).value;
+              options={countriesInContinent.map((c) => ({
+                value: c.code,
+                label: c.name,
+              }))}
+              onchange={(val) => {
+                destCountry = val;
                 const firstApt = candidateAirports.find(
                   (a) => a.country === destCountry,
                 );
                 if (firstApt) selectFlightDestination(firstApt.iata);
               }}
-              aria-label="Destination Country"
-            >
-              {#each countriesInContinent as c (c.code)}
-                <option value={c.code}>{c.name}</option>
-              {/each}
-            </select>
+            />
           </div>
 
-          <select
-            class="select-input"
+          <AvionicsSelect
+            ariaLabel="Destination Airport"
             value={customDest}
-            onchange={(e) =>
-              selectFlightDestination(
-                (e.currentTarget as HTMLSelectElement).value,
-              )}
-            aria-label="Destination Airport"
-          >
-            {#each airportsInCountry as a (a.iata)}
-              <option value={a.iata}>
-                {a.city} ({a.iata}) · {formatMins(a.durationMin)}
-              </option>
-            {/each}
-          </select>
+            options={airportsInCountry.map((a) => ({
+              value: a.iata,
+              label: `${a.city} (${a.iata}) · ${formatMins(a.durationMin)}`,
+            }))}
+            onchange={(val) => selectFlightDestination(val)}
+          />
 
           <div class="custom-iata-row">
             <input
@@ -427,39 +419,31 @@
         <p class="error-text">{customError}</p>
       {/if}
     {:else if journey.selectedMode === 'space'}
-      <select
-        class="select-input"
+      <AvionicsSelect
+        ariaLabel="Space Mission"
         value={journey.selectedRoute.id}
-        onchange={(e) => {
-          const found = spaceMissions.find(
-            (m) => m.id === (e.currentTarget as HTMLSelectElement).value,
-          );
+        options={spaceMissions.map((m) => ({
+          value: m.id,
+          label: `${m.origin} → ${m.destination} · ${m.name} (${m.distanceKm.toLocaleString()} km)`,
+        }))}
+        onchange={(val) => {
+          const found = spaceMissions.find((m) => m.id === val);
           if (found) journey.setRoute(found);
         }}
-      >
-        {#each spaceMissions as m (m.id)}
-          <option value={m.id}>
-            {m.origin} → {m.destination} · {m.name} ({m.distanceKm.toLocaleString()} km)
-          </option>
-        {/each}
-      </select>
+      />
     {:else}
-      <select
-        class="select-input"
+      <AvionicsSelect
+        ariaLabel="Route"
         value={journey.selectedRoute.id}
-        onchange={(e) => {
-          const found = polylineRoutes.find(
-            (r) => r.id === (e.currentTarget as HTMLSelectElement).value,
-          );
+        options={polylineRoutes.map((r) => ({
+          value: r.id,
+          label: `${r.origin} → ${r.destination} · ${r.name} (${r.distanceKm.toLocaleString()} km · ${formatMins(r.suggestedDurationMin)})`,
+        }))}
+        onchange={(val) => {
+          const found = polylineRoutes.find((r) => r.id === val);
           if (found) journey.setRoute(found);
         }}
-      >
-        {#each polylineRoutes as r (r.id)}
-          <option value={r.id}>
-            {r.origin} → {r.destination} · {r.name} ({r.distanceKm.toLocaleString()} km · {formatMins(r.suggestedDurationMin)})
-          </option>
-        {/each}
-      </select>
+      />
       {#if journey.selectedRoute.waypoints.length > 2}
         <p class="hint-text">
           Via: {journey.selectedRoute.waypoints
@@ -799,7 +783,6 @@
     white-space: nowrap;
   }
 
-  .select-input,
   .iata-input,
   .mini-num-input,
   .tag-input {
@@ -812,27 +795,10 @@
     transition: border-color 0.15s ease;
   }
 
-  .select-input {
-    width: 100%;
-    appearance: none;
-    -webkit-appearance: none;
-    padding-right: 2rem;
-    cursor: pointer;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%238b9bb4' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
-    background-repeat: no-repeat;
-    background-position: right 0.65rem center;
-  }
-
-  .select-input:focus,
   .iata-input:focus,
   .tag-input:focus {
     outline: none;
     border-color: var(--accent);
-  }
-
-  .select-input option {
-    background: var(--bg-elevated);
-    color: var(--fg);
   }
 
   .custom-picker {
@@ -845,11 +811,6 @@
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 0.45rem;
-  }
-
-  .select-input.compact {
-    padding: 0.45rem 0.6rem;
-    font-size: 0.84rem;
   }
 
   .custom-iata-row {

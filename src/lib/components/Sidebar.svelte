@@ -1,5 +1,6 @@
 <script lang="ts">
   import { Download, Globe, Layers, Palette, Stamp, Trash2, Volume2, X } from '@lucide/svelte';
+  import AvionicsSelect from './AvionicsSelect.svelte';
   import { renderEarthCanvas } from '../../renderers/earthCanvas';
   import { journey, TIME_SCALES, type ThemeId } from '../stores/journey.svelte';
 
@@ -196,19 +197,12 @@
 
     <div class="drawer-section">
       <h3><Palette size={15} /> HUD Skin</h3>
-      <select
-        class="skin-select"
+      <AvionicsSelect
+        ariaLabel="HUD Skin"
         value={journey.theme}
-        onchange={(e) =>
-          journey.setTheme(
-            (e.currentTarget as HTMLSelectElement).value as ThemeId,
-          )}
-        aria-label="HUD Skin"
-      >
-        {#each themes as t (t.id)}
-          <option value={t.id}>{t.label}</option>
-        {/each}
-      </select>
+        options={themes.map((t) => ({ value: t.id, label: t.label }))}
+        onchange={(val) => journey.setTheme(val as ThemeId)}
+      />
     </div>
 
     <div class="drawer-section">
@@ -551,17 +545,6 @@
     background: var(--accent-dim);
     border-color: var(--accent);
     color: var(--accent);
-  }
-
-  .skin-select {
-    width: 100%;
-    background: var(--bg);
-    border: 1px solid var(--border);
-    color: var(--fg);
-    border-radius: 8px;
-    padding: 0.5rem 0.7rem;
-    font-size: 0.84rem;
-    cursor: pointer;
   }
 
   .segmented {
