@@ -554,16 +554,16 @@
     position: relative;
     z-index: 2;
     width: 100%;
-    max-width: 560px;
-    background: color-mix(in srgb, var(--bg-elevated) 88%, transparent);
-    backdrop-filter: blur(14px);
-    border: 1px solid var(--border);
+    max-width: 580px;
+    background: color-mix(in srgb, var(--bg-elevated) 90%, transparent);
+    backdrop-filter: blur(16px);
+    border: 1px solid var(--border-bright);
     border-radius: 14px;
-    padding: 1.5rem;
+    padding: 1.4rem;
     display: flex;
     flex-direction: column;
-    gap: 1.15rem;
-    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+    gap: 1.05rem;
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
   }
 
   .checkin-header {
@@ -961,7 +961,14 @@
   .primary-btn {
     flex: 1;
     background: var(--accent);
-    color: #06101c;
+    color: #050a12;
+    box-shadow: 0 0 20px var(--accent-dim);
+    transition: transform 0.12s ease, box-shadow 0.12s ease;
+  }
+
+  .primary-btn:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 0 28px var(--accent-glow);
   }
 
   .secondary-btn {

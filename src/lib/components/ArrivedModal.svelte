@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { CheckCircle2, Coffee, ArrowRight } from '@lucide/svelte';
+  import { Coffee, ArrowRight } from '@lucide/svelte';
   import { PHASE1_MODES } from '../../modes';
   import { formatDurationMs, journey } from '../stores/journey.svelte';
 
@@ -9,16 +9,30 @@
 
 <section class="arrived-card">
   {#if !isLayover}
-    <div class="stamp-badge">
-      <CheckCircle2 size={22} />
-      <span>ARRIVED · {journey.selectedRoute.destination}</span>
+    <div class="stamp-seal">
+      <div class="stamp-inner">
+        <span class="stamp-top">ARRIVED · {journey.selectedMode.toUpperCase()}</span>
+        <span class="stamp-code">{journey.selectedRoute.destination}</span>
+        <span class="stamp-date">{new Date().toISOString().slice(0, 10)}</span>
+      </div>
     </div>
 
     <h2>{journey.selectedRoute.name}</h2>
-    <p class="summary">
-      Logged <strong>{journey.durationMin} min</strong> ({journey.selectedRoute.distanceKm.toLocaleString()} km)
-      under <strong>{journey.selectedTag}</strong>.
-    </p>
+
+    <div class="arrived-metrics">
+      <div class="metric">
+        <span class="m-lbl">FOCUSED</span>
+        <span class="m-val">{journey.durationMin}m</span>
+      </div>
+      <div class="metric">
+        <span class="m-lbl">DISTANCE</span>
+        <span class="m-val">{journey.selectedRoute.distanceKm.toLocaleString()} km</span>
+      </div>
+      <div class="metric">
+        <span class="m-lbl">TAG</span>
+        <span class="m-val">{journey.selectedTag}</span>
+      </div>
+    </div>
 
     <div class="layover-row">
       <span class="layover-label">
@@ -73,18 +87,73 @@
     box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
   }
 
-  .stamp-badge {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.5rem;
-    padding: 0.45rem 0.9rem;
+  .stamp-seal {
+    transform: rotate(-3deg);
+    padding: 3px;
     border: 2px solid var(--accent);
-    border-radius: 8px;
-    color: var(--accent);
+    border-radius: 10px;
+    background: var(--accent-dim);
+    box-shadow: 0 0 24px var(--accent-dim);
+  }
+
+  .stamp-inner {
+    border: 1px dashed color-mix(in srgb, var(--accent) 65%, transparent);
+    border-radius: 7px;
+    padding: 0.45rem 1.2rem;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.1rem;
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    color: var(--accent);
+  }
+
+  .stamp-top {
+    font-size: 0.65rem;
+    letter-spacing: 0.14em;
+    opacity: 0.85;
+  }
+
+  .stamp-code {
+    font-size: 1.55rem;
+    font-weight: 800;
+    letter-spacing: 0.12em;
+  }
+
+  .stamp-date {
+    font-size: 0.68rem;
+    opacity: 0.8;
+  }
+
+  .arrived-metrics {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 0.5rem;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    padding: 0.6rem 0.5rem;
+  }
+
+  .metric {
+    display: flex;
+    flex-direction: column;
+    gap: 0.1rem;
+  }
+
+  .m-lbl {
+    font-size: 0.65rem;
+    letter-spacing: 0.1em;
+    color: var(--fg-muted);
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+
+  .m-val {
+    font-size: 0.88rem;
     font-weight: 700;
-    letter-spacing: 0.08em;
-    font-size: 0.85rem;
+    color: var(--fg);
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   }
 
   .eyebrow {

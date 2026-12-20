@@ -306,12 +306,16 @@
   <div class="hud-bar">
     <div class="hud-primary">
       <div class="route-pill">
+        <span class="mode-tag">{journey.selectedMode.toUpperCase()}</span>
         <span class="code">{journey.selectedRoute.origin}</span>
         <span class="arrow">→</span>
         <span class="code">{journey.selectedRoute.destination}</span>
         <span class="tag-pill">{journey.selectedTag}</span>
       </div>
-      <div class="countdown">{formatDurationMs(journey.remainingMs)}</div>
+      <div class="countdown-group">
+        <span class="pct-pill">{pctText}</span>
+        <div class="countdown">{formatDurationMs(journey.remainingMs)}</div>
+      </div>
     </div>
 
     <div class="progress-track" aria-label="Journey progress">
@@ -453,11 +457,12 @@
     height: min(68vh, 720px);
     min-height: 260px;
     background: var(--map-ocean);
-    border: 1px solid var(--border);
-    border-radius: 14px;
+    border: 1px solid var(--border-bright);
+    border-radius: 12px;
     overflow: hidden;
     cursor: grab;
     touch-action: none;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
   }
 
   .canvas-wrap.dragging {
@@ -474,15 +479,15 @@
     position: absolute;
     top: 0.75rem;
     right: 0.75rem;
-    padding: 0.25rem 0.6rem;
+    padding: 0.25rem 0.65rem;
     border-radius: 6px;
-    background: rgba(11, 15, 23, 0.82);
-    border: 1px solid var(--accent);
-    color: var(--accent);
+    background: rgba(7, 11, 18, 0.88);
+    border: 1px solid #fbbf24;
+    color: #fbbf24;
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-    font-size: 0.75rem;
+    font-size: 0.72rem;
     font-weight: 700;
-    letter-spacing: 0.08em;
+    letter-spacing: 0.1em;
   }
 
   .map-overlay-controls {
@@ -499,9 +504,9 @@
   .zoom-group {
     display: flex;
     align-items: center;
-    background: rgba(11, 15, 23, 0.78);
-    backdrop-filter: blur(8px);
-    border: 1px solid var(--border);
+    background: rgba(7, 11, 18, 0.82);
+    backdrop-filter: blur(10px);
+    border: 1px solid var(--border-bright);
     border-radius: 8px;
     padding: 2px;
     gap: 2px;
@@ -511,17 +516,16 @@
     background: transparent;
     border: none;
     color: var(--fg-muted);
-    padding: 0.28rem 0.55rem;
+    padding: 0.28rem 0.58rem;
     border-radius: 6px;
-    font-size: 0.75rem;
-    font-weight: 500;
+    font-size: 0.74rem;
+    font-weight: 600;
     cursor: pointer;
   }
 
   .cam-btn.active {
     background: var(--accent-dim);
     color: var(--accent);
-    font-weight: 600;
   }
 
   .map-icon-btn {
@@ -542,12 +546,12 @@
 
   .hud-bar {
     background: var(--bg-elevated);
-    border: 1px solid var(--border);
-    border-radius: 14px;
-    padding: 1rem 1.25rem;
+    border: 1px solid var(--border-bright);
+    border-radius: 12px;
+    padding: 0.95rem 1.15rem;
     display: flex;
     flex-direction: column;
-    gap: 0.8rem;
+    gap: 0.75rem;
   }
 
   .hud-primary {
@@ -567,66 +571,97 @@
     font-weight: 700;
   }
 
+  .mode-tag {
+    font-size: 0.68rem;
+    letter-spacing: 0.1em;
+    padding: 0.15rem 0.45rem;
+    border-radius: 5px;
+    background: var(--bg);
+    border: 1px solid var(--border-bright);
+    color: var(--fg-muted);
+  }
+
   .arrow {
     color: var(--accent);
   }
 
   .tag-pill {
     font-family: inherit;
-    font-size: 0.75rem;
-    font-weight: 500;
-    padding: 0.15rem 0.5rem;
+    font-size: 0.74rem;
+    font-weight: 600;
+    padding: 0.15rem 0.55rem;
     border-radius: 999px;
     background: var(--accent-dim);
     color: var(--accent);
   }
 
+  .countdown-group {
+    display: flex;
+    align-items: baseline;
+    gap: 0.6rem;
+  }
+
+  .pct-pill {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.76rem;
+    font-weight: 700;
+    color: var(--accent);
+  }
+
   .countdown {
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-    font-size: 1.75rem;
+    font-variant-numeric: tabular-nums;
+    font-size: 1.85rem;
     font-weight: 700;
     color: var(--fg);
-    letter-spacing: 0.03em;
+    letter-spacing: 0.04em;
   }
 
   .progress-track {
     width: 100%;
-    height: 6px;
+    height: 5px;
     border-radius: 999px;
     background: var(--bg);
+    border: 1px solid var(--border);
     overflow: hidden;
   }
 
   .progress-fill {
     height: 100%;
     background: var(--accent);
+    box-shadow: 0 0 10px var(--accent-glow);
     transition: width 0.3s linear;
   }
 
   .telemetry-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
-    gap: 0.6rem;
+    grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+    gap: 0.5rem;
   }
 
   .stat {
     display: flex;
     flex-direction: column;
-    gap: 0.1rem;
+    gap: 0.15rem;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 0.45rem 0.65rem;
   }
 
   .stat-label {
-    font-size: 0.68rem;
-    letter-spacing: 0.08em;
+    font-size: 0.64rem;
+    letter-spacing: 0.1em;
     color: var(--fg-muted);
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   }
 
   .stat-val {
     font-size: 0.88rem;
-    font-weight: 600;
+    font-weight: 700;
     color: var(--fg);
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-variant-numeric: tabular-nums;
   }
 
   .controls-row {

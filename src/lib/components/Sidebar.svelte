@@ -374,15 +374,16 @@
     top: 0;
     left: 0;
     bottom: 0;
-    width: min(360px, 90vw);
+    width: min(370px, 92vw);
     background: var(--bg-elevated);
-    border-right: 1px solid var(--border);
+    border-right: 1px solid var(--border-bright);
     z-index: 50;
     padding: 1.25rem;
     overflow-y: auto;
     display: flex;
     flex-direction: column;
     gap: 1.15rem;
+    box-shadow: 16px 0 48px rgba(0, 0, 0, 0.55);
   }
 
   .drawer-header {

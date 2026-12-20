@@ -167,25 +167,38 @@
 
 <div class="app-shell">
   <header class="topbar">
-    <button
-      class="menu-btn"
-      onclick={() => (journey.sidebarOpen = true)}
-      aria-label="Open Atlas and Settings"
-      title="A: Open Living Atlas & Settings"
-    >
-      <Menu size={18} />
-    </button>
-
-    <div class="brand">
-      <Compass size={18} />
-      <span>MERIDIAN</span>
+    <div class="topbar-left">
+      <button
+        class="menu-btn"
+        onclick={() => (journey.sidebarOpen = true)}
+        aria-label="Open Atlas and Settings"
+        title="A: Open Living Atlas & Settings"
+      >
+        <Menu size={16} />
+        <span class="menu-lbl">LOGBOOK</span>
+      </button>
     </div>
 
-    {#if journey.timeScale > 1}
-      <span class="dev-pill">{journey.timeScale}× DEV</span>
-    {:else}
-      <span class="hotkey-hint">Space · M · V · F · A</span>
-    {/if}
+    <div class="brand">
+      <Compass size={16} />
+      <span>MERIDIAN</span>
+      <span
+        class="status-dot"
+        class:live={journey.journeyState === 'IN_TRANSIT'}
+        class:paused={journey.journeyState === 'PAUSED'}
+        title={journey.journeyState}
+      ></span>
+    </div>
+
+    <div class="topbar-right">
+      {#if journey.timeScale > 1}
+        <span class="dev-pill">{journey.timeScale}× DEV</span>
+      {:else}
+        <span class="hotkey-hint">
+          <kbd>Space</kbd> <kbd>M</kbd> <kbd>V</kbd> <kbd>F</kbd> <kbd>A</kbd>
+        </span>
+      {/if}
+    </div>
   </header>
 
   <main class="stage">
@@ -265,40 +278,99 @@
   }
 
   .topbar {
-    display: flex;
+    height: 46px;
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
     align-items: center;
-    justify-content: space-between;
-    padding: 0.75rem 1.25rem;
+    padding: 0 1rem;
     border-bottom: 1px solid var(--border);
     background: var(--bg-elevated);
+    z-index: 20;
+  }
+
+  .topbar-left {
+    display: flex;
+    align-items: center;
+  }
+
+  .topbar-right {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
   }
 
   .menu-btn {
-    background: transparent;
+    background: var(--bg);
     border: 1px solid var(--border);
     color: var(--fg);
-    border-radius: 8px;
-    padding: 0.4rem 0.5rem;
+    border-radius: 7px;
+    padding: 0.32rem 0.65rem;
     display: inline-flex;
     align-items: center;
+    gap: 0.45rem;
+    font-size: 0.72rem;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
     cursor: pointer;
+    transition: border-color 0.15s ease, color 0.15s ease;
+  }
+
+  .menu-btn:hover {
+    border-color: var(--accent);
+    color: var(--accent);
   }
 
   .brand {
     display: inline-flex;
     align-items: center;
-    gap: 0.45rem;
+    gap: 0.5rem;
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
     font-weight: 700;
-    letter-spacing: 0.14em;
-    font-size: 0.9rem;
+    letter-spacing: 0.18em;
+    font-size: 0.86rem;
     color: var(--fg);
   }
 
+  .status-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--fg-muted);
+    opacity: 0.45;
+  }
+
+  .status-dot.live {
+    background: var(--accent);
+    opacity: 1;
+    box-shadow: 0 0 8px var(--accent);
+  }
+
+  .status-dot.paused {
+    background: #fbbf24;
+    opacity: 1;
+  }
+
   .hotkey-hint {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+  }
+
+  .hotkey-hint kbd {
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-    font-size: 0.75rem;
+    font-size: 0.68rem;
     color: var(--fg-muted);
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 0.1rem 0.35rem;
+  }
+
+  @media (max-width: 520px) {
+    .menu-lbl {
+      display: none;
+    }
   }
 
   .dev-pill {

@@ -1,16 +1,18 @@
-/* Meridian Theme Tokens — CSS custom properties for UI and canvas renderers */
+/* Meridian Avionics Theme Tokens — CSS custom properties for UI and canvas renderers */
 :root,
 [data-theme='default'] {
-  --bg: #0b0f17;
-  --bg-elevated: #121826;
-  --bg-panel: #171f30;
-  --fg: #e6edf7;
-  --fg-muted: #8b9bb4;
-  --border: #253147;
+  --bg: #070b12;
+  --bg-elevated: #0d131f;
+  --bg-panel: #131c2e;
+  --fg: #e8eef7;
+  --fg-muted: #7f91ad;
+  --border: #1f2c42;
+  --border-bright: #2e4263;
   --accent: #38bdf8;
-  --accent-dim: rgba(56, 189, 248, 0.16);
-  --map-land: #162033;
-  --map-ocean: #090d14;
+  --accent-dim: rgba(56, 189, 248, 0.14);
+  --accent-glow: rgba(56, 189, 248, 0.28);
+  --map-land: #141f33;
+  --map-ocean: #060a11;
   --map-line: #38bdf8;
   --mode-flight: #38bdf8;
   --mode-space: #a78bfa;
@@ -20,57 +22,65 @@
 }
 
 [data-theme='radar-green'] {
-  --bg: #040c06;
-  --bg-elevated: #08160c;
-  --bg-panel: #0c2112;
-  --fg: #c9f7d5;
-  --fg-muted: #6ab580;
-  --border: #174023;
+  --bg: #030a05;
+  --bg-elevated: #07140b;
+  --bg-panel: #0b1f11;
+  --fg: #cef7d9;
+  --fg-muted: #62ad78;
+  --border: #153b20;
+  --border-bright: #215c32;
   --accent: #22c55e;
-  --accent-dim: rgba(34, 197, 94, 0.16);
-  --map-land: #0d2614;
-  --map-ocean: #030905;
+  --accent-dim: rgba(34, 197, 94, 0.15);
+  --accent-glow: rgba(34, 197, 94, 0.28);
+  --map-land: #0c2413;
+  --map-ocean: #020804;
   --map-line: #22c55e;
 }
 
 [data-theme='amber-crt'] {
-  --bg: #0e0904;
-  --bg-elevated: #181007;
-  --bg-panel: #22160a;
-  --fg: #fde6ba;
-  --fg-muted: #b88b4a;
-  --border: #3d2812;
+  --bg: #0c0703;
+  --bg-elevated: #160e06;
+  --bg-panel: #201409;
+  --fg: #fde8c0;
+  --fg-muted: #b58747;
+  --border: #3a2610;
+  --border-bright: #573a19;
   --accent: #f59e0b;
-  --accent-dim: rgba(245, 158, 11, 0.16);
-  --map-land: #24180b;
-  --map-ocean: #0b0703;
+  --accent-dim: rgba(245, 158, 11, 0.15);
+  --accent-glow: rgba(245, 158, 11, 0.28);
+  --map-land: #22160a;
+  --map-ocean: #090502;
   --map-line: #f59e0b;
 }
 
 [data-theme='nautical-blueprint'] {
-  --bg: #071936;
-  --bg-elevated: #0b244d;
-  --bg-panel: #103266;
+  --bg: #05152e;
+  --bg-elevated: #092045;
+  --bg-panel: #0e2d5e;
   --fg: #eaf6ff;
-  --fg-muted: #8ec5fc;
-  --border: #25589e;
+  --fg-muted: #86bdf5;
+  --border: #204f91;
+  --border-bright: #2f6ec4;
   --accent: #38e8ff;
-  --accent-dim: rgba(56, 232, 255, 0.18);
-  --map-land: #123c7a;
-  --map-ocean: #051633;
+  --accent-dim: rgba(56, 232, 255, 0.16);
+  --accent-glow: rgba(56, 232, 255, 0.28);
+  --map-land: #103873;
+  --map-ocean: #041229;
   --map-line: #7dd3fc;
 }
 
 [data-theme='minimal-monochrome'] {
-  --bg: #0a0a0a;
-  --bg-elevated: #141414;
-  --bg-panel: #1c1c1c;
-  --fg: #f5f5f5;
-  --fg-muted: #8a8a8a;
-  --border: #2b2b2b;
-  --accent: #e5e5e5;
-  --accent-dim: rgba(229, 229, 229, 0.14);
-  --map-land: #1a1a1a;
-  --map-ocean: #070707;
-  --map-line: #d4d4d4;
+  --bg: #080808;
+  --bg-elevated: #111111;
+  --bg-panel: #191919;
+  --fg: #f4f4f5;
+  --fg-muted: #88888e;
+  --border: #27272a;
+  --border-bright: #3f3f46;
+  --accent: #f4f4f5;
+  --accent-dim: rgba(244, 244, 245, 0.12);
+  --accent-glow: rgba(244, 244, 245, 0.22);
+  --map-land: #18181b;
+  --map-ocean: #050505;
+  --map-line: #d4d4d8;
 }
