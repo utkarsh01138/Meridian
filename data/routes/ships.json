@@ -1,0 +1,80 @@
+[
+  {
+    "id": "shp-dvr-cqf",
+    "mode": "ship",
+    "name": "English Channel Crossing (Dover -> Calais)",
+    "origin": "DVR",
+    "destination": "CQF",
+    "geometryType": "polyline",
+    "suggestedDurationMin": 90,
+    "waypoints": [
+      { "lat": 51.1279, "lon": 1.3134, "name": "Port of Dover" },
+      { "lat": 51.0450, "lon": 1.5600, "name": "Strait of Dover" },
+      { "lat": 50.9657, "lon": 1.8529, "name": "Port of Calais" }
+    ]
+  },
+  {
+    "id": "shp-psd-suez",
+    "mode": "ship",
+    "name": "Suez Canal Transit (Port Said -> Suez)",
+    "origin": "PSD",
+    "destination": "SUEZ",
+    "geometryType": "polyline",
+    "suggestedDurationMin": 240,
+    "waypoints": [
+      { "lat": 31.2653, "lon": 32.3019, "name": "Port Said" },
+      { "lat": 30.8000, "lon": 32.3167, "name": "Al Qantarah" },
+      { "lat": 30.5965, "lon": 32.2715, "name": "Ismailia (Lake Timsah)" },
+      { "lat": 30.3333, "lon": 32.3667, "name": "Great Bitter Lake" },
+      { "lat": 29.9668, "lon": 32.5498, "name": "Port Tewfik (Suez)" }
+    ]
+  },
+  {
+    "id": "shp-sin-jkt",
+    "mode": "ship",
+    "name": "Java Sea Passage (Singapore -> Jakarta)",
+    "origin": "SIN",
+    "destination": "JKT",
+    "geometryType": "polyline",
+    "suggestedDurationMin": 180,
+    "waypoints": [
+      { "lat": 1.2644, "lon": 103.8220, "name": "Singapore Strait" },
+      { "lat": 0.9167, "lon": 104.4500, "name": "Riau Archipelago" },
+      { "lat": -2.1333, "lon": 105.8500, "name": "Bangka Strait" },
+      { "lat": -4.8500, "lon": 106.4500, "name": "Java Sea" },
+      { "lat": -6.1045, "lon": 106.8806, "name": "Tanjung Priok (Jakarta)" }
+    ]
+  },
+  {
+    "id": "shp-bom-mct",
+    "mode": "ship",
+    "name": "Arabian Sea Crossing (Mumbai -> Muscat)",
+    "origin": "BOM",
+    "destination": "MCT",
+    "geometryType": "polyline",
+    "suggestedDurationMin": 240,
+    "waypoints": [
+      { "lat": 18.9388, "lon": 72.8355, "name": "Mumbai Harbour" },
+      { "lat": 20.1500, "lon": 68.5000, "name": "Arabian Sea East" },
+      { "lat": 21.8500, "lon": 63.2000, "name": "Arabian Sea West" },
+      { "lat": 23.6277, "lon": 58.5675, "name": "Port Sultan Qaboos (Muscat)" }
+    ]
+  },
+  {
+    "id": "shp-sou-nyc",
+    "mode": "ship",
+    "name": "Transatlantic Crossing (Southampton -> New York)",
+    "origin": "SOU",
+    "destination": "NYC",
+    "geometryType": "polyline",
+    "suggestedDurationMin": 360,
+    "waypoints": [
+      { "lat": 50.8970, "lon": -1.4044, "name": "Southampton" },
+      { "lat": 50.0000, "lon": -6.3000, "name": "Celtic Sea" },
+      { "lat": 48.5000, "lon": -22.0000, "name": "North Atlantic East" },
+      { "lat": 44.5000, "lon": -42.0000, "name": "Mid-Atlantic" },
+      { "lat": 41.5000, "lon": -58.0000, "name": "Grand Banks" },
+      { "lat": 40.6892, "lon": -74.0445, "name": "New York Harbor" }
+    ]
+  }
+]

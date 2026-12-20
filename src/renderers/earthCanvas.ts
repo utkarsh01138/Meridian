@@ -2,16 +2,18 @@ import { feature } from 'topojson-client';
 import type { Topology, GeometryCollection } from 'topojson-specification';
 import worldTopoRaw from '../../data/maps/world-110m.topojson?raw';
 import {
+  computeCumulativeDistances,
   destinationPoint,
   getSubsolarPoint,
+  interpolatePolyline,
   sampleGreatCircle,
   slerpGreatCircle,
   toDegrees,
   toRadians,
 } from '../engine/pathMath';
-import type { Route, Waypoint } from '../engine/types';
+import type { Route, TransportMode, Waypoint } from '../engine/types';
 import { getAirports, type Airport } from '../modes/routes';
-import { prepareCanvas, readThemeColors } from './themeColors';
+import { prepareCanvas, readThemeColors, type ThemeColors } from './themeColors';
 
 export type MapStyle = 'satellite' | 'vector';
 export type FrameMode = 'follow' | 'framed' | 'world';
@@ -168,7 +170,11 @@ function computeViewport(
   const dest = route.waypoints[route.waypoints.length - 1];
 
   if (frameMode === 'follow') {
-    const cur = slerpGreatCircle(origin, dest, Math.min(1, Math.max(0, progress)));
+    const t = Math.min(1, Math.max(0, progress));
+    const cur =
+      route.geometryType === 'polyline'
+        ? interpolatePolyline(route.waypoints, t)
+        : slerpGreatCircle(origin, dest, t);
     const cx = lonToMercX(cur.lon);
     const cy = latToMercY(cur.lat);
     const spanX = Math.min(0.6, Math.max(0.008, 0.035 / zMult));
@@ -187,7 +193,10 @@ function computeViewport(
     };
   }
 
-  const arc = sampleGreatCircle(origin, dest, 48);
+  const arc =
+    route.geometryType === 'polyline'
+      ? route.waypoints
+      : sampleGreatCircle(origin, dest, 48);
 
   let minX = Infinity;
   let maxX = -Infinity;
@@ -396,12 +405,21 @@ function drawDayNightTerminator(
   ctx.restore();
 }
 
-function drawPlaneIcon(
+function modeColor(mode: TransportMode, colors: ThemeColors): string {
+  if (mode === 'train') return colors.modeTrain;
+  if (mode === 'ship') return colors.modeShip;
+  if (mode === 'car') return colors.modeCar;
+  if (mode === 'space') return colors.modeSpace;
+  return colors.modeFlight;
+}
+
+function drawVehicleIcon(
   ctx: CanvasRenderingContext2D,
   x: number,
   y: number,
   bearingDeg: number,
   color: string,
+  mode: TransportMode,
 ): void {
   ctx.save();
   ctx.translate(x, y);
@@ -416,25 +434,57 @@ function drawPlaneIcon(
   ctx.globalAlpha = 1;
 
   ctx.fillStyle = color;
-  ctx.beginPath();
-  ctx.moveTo(0, -9);
-  ctx.lineTo(2.2, -2);
-  ctx.lineTo(9, 2.5);
-  ctx.lineTo(9, 4.5);
-  ctx.lineTo(2.2, 2.2);
-  ctx.lineTo(2.2, 6.5);
-  ctx.lineTo(4.5, 8.5);
-  ctx.lineTo(4.5, 9.5);
-  ctx.lineTo(0, 8.2);
-  ctx.lineTo(-4.5, 9.5);
-  ctx.lineTo(-4.5, 8.5);
-  ctx.lineTo(-2.2, 6.5);
-  ctx.lineTo(-2.2, 2.2);
-  ctx.lineTo(-9, 4.5);
-  ctx.lineTo(-9, 2.5);
-  ctx.lineTo(-2.2, -2);
-  ctx.closePath();
-  ctx.fill();
+  if (mode === 'flight') {
+    ctx.beginPath();
+    ctx.moveTo(0, -9);
+    ctx.lineTo(2.2, -2);
+    ctx.lineTo(9, 2.5);
+    ctx.lineTo(9, 4.5);
+    ctx.lineTo(2.2, 2.2);
+    ctx.lineTo(2.2, 6.5);
+    ctx.lineTo(4.5, 8.5);
+    ctx.lineTo(4.5, 9.5);
+    ctx.lineTo(0, 8.2);
+    ctx.lineTo(-4.5, 9.5);
+    ctx.lineTo(-4.5, 8.5);
+    ctx.lineTo(-2.2, 6.5);
+    ctx.lineTo(-2.2, 2.2);
+    ctx.lineTo(-9, 4.5);
+    ctx.lineTo(-9, 2.5);
+    ctx.lineTo(-2.2, -2);
+    ctx.closePath();
+    ctx.fill();
+  } else if (mode === 'ship') {
+    // Hull silhouette pointing up
+    ctx.beginPath();
+    ctx.moveTo(0, -9);
+    ctx.lineTo(4.5, -2);
+    ctx.lineTo(4.5, 7);
+    ctx.lineTo(0, 9);
+    ctx.lineTo(-4.5, 7);
+    ctx.lineTo(-4.5, -2);
+    ctx.closePath();
+    ctx.fill();
+  } else if (mode === 'train') {
+    // Streamlined locomotive nose
+    ctx.beginPath();
+    ctx.moveTo(0, -9);
+    ctx.lineTo(4, -4);
+    ctx.lineTo(4, 8);
+    ctx.lineTo(-4, 8);
+    ctx.lineTo(-4, -4);
+    ctx.closePath();
+    ctx.fill();
+  } else {
+    // Car chevron
+    ctx.beginPath();
+    ctx.moveTo(0, -8);
+    ctx.lineTo(5.5, 6);
+    ctx.lineTo(0, 3);
+    ctx.lineTo(-5.5, 6);
+    ctx.closePath();
+    ctx.fill();
+  }
 
   ctx.restore();
 }
@@ -595,12 +645,15 @@ export function renderEarthCanvas(
 
   // 6. Living Atlas historical routes
   if (options.atlasRoutes && options.atlasRoutes.length > 0) {
-    ctx.strokeStyle = colors.mapLine;
-    ctx.globalAlpha = 0.28;
+    ctx.globalAlpha = 0.32;
     ctx.lineWidth = 1.4;
     for (const r of options.atlasRoutes) {
       if (r.waypoints.length >= 2) {
-        const arc = sampleGreatCircle(r.waypoints[0], r.waypoints[1], 40);
+        ctx.strokeStyle = modeColor(r.mode, colors);
+        const arc =
+          r.geometryType === 'polyline'
+            ? r.waypoints
+            : sampleGreatCircle(r.waypoints[0], r.waypoints[1], 40);
         drawPolylineWithAntimeridian(ctx, arc, vp, width, height);
       }
     }
@@ -684,7 +737,11 @@ export function renderEarthCanvas(
 
   const origin = route.waypoints[0];
   const dest = route.waypoints[route.waypoints.length - 1];
-  const fullArc = sampleGreatCircle(origin, dest, 72);
+  const isPolyline = route.geometryType === 'polyline';
+  const activeColor = modeColor(route.mode, colors);
+  const fullArc = isPolyline
+    ? route.waypoints
+    : sampleGreatCircle(origin, dest, 72);
 
   // Planned route (dashed)
   ctx.save();
@@ -698,18 +755,54 @@ export function renderEarthCanvas(
   // Completed progress arc
   const t = Math.min(1, Math.max(0, options.progress));
   if (t > 0) {
-    const steps = Math.max(2, Math.round(t * 72));
     const completedArc: Waypoint[] = [];
-    for (let i = 0; i <= steps; i++) {
-      const p = slerpGreatCircle(origin, dest, (i / steps) * t);
-      completedArc.push({ lat: p.lat, lon: p.lon });
+    if (isPolyline) {
+      const cum = computeCumulativeDistances(route.waypoints);
+      const totalDist = cum[cum.length - 1] || 0;
+      const targetDist = t * totalDist;
+      completedArc.push(route.waypoints[0]);
+      for (let i = 1; i < route.waypoints.length; i++) {
+        if (cum[i] < targetDist) {
+          completedArc.push(route.waypoints[i]);
+        } else {
+          const p = interpolatePolyline(route.waypoints, t, cum);
+          completedArc.push({ lat: p.lat, lon: p.lon });
+          break;
+        }
+      }
+    } else {
+      const steps = Math.max(2, Math.round(t * 72));
+      for (let i = 0; i <= steps; i++) {
+        const p = slerpGreatCircle(origin, dest, (i / steps) * t);
+        completedArc.push({ lat: p.lat, lon: p.lon });
+      }
     }
-    ctx.strokeStyle = colors.modeFlight;
+    ctx.strokeStyle = activeColor;
     ctx.lineWidth = 2.6;
     drawPolylineWithAntimeridian(ctx, completedArc, vp, width, height);
   }
 
-  // Origin & Destination markers + IATA labels
+  // Intermediate milestone nodes along polylines
+  if (isPolyline && route.waypoints.length > 2) {
+    ctx.font = '600 10.5px Inter, system-ui, sans-serif';
+    for (let i = 1; i < route.waypoints.length - 1; i++) {
+      const wp = route.waypoints[i];
+      const [wx, wy] = projectToViewport(wp.lon, wp.lat, vp, width, height);
+      ctx.beginPath();
+      ctx.arc(wx, wy, 3, 0, Math.PI * 2);
+      ctx.fillStyle = activeColor;
+      ctx.fill();
+      if (wp.name && frameMode !== 'world') {
+        ctx.strokeStyle = 'rgba(4, 8, 16, 0.9)';
+        ctx.lineWidth = 3;
+        ctx.strokeText(wp.name, wx + 6, wy + 3);
+        ctx.fillStyle = colors.fg;
+        ctx.fillText(wp.name, wx + 6, wy + 3);
+      }
+    }
+  }
+
+  // Origin & Destination markers + codes
   const endpoints = [
     { wp: origin, code: route.origin },
     { wp: dest, code: route.destination },
@@ -726,8 +819,10 @@ export function renderEarthCanvas(
     ctx.fillText(ep.code, px + 8, py + 4);
   }
 
-  // Current aircraft position
-  const current = slerpGreatCircle(origin, dest, t);
+  // Current vehicle position
+  const current = isPolyline
+    ? interpolatePolyline(route.waypoints, t)
+    : slerpGreatCircle(origin, dest, t);
   const [ax, ay] = projectToViewport(current.lon, current.lat, vp, width, height);
-  drawPlaneIcon(ctx, ax, ay, current.bearingDeg, colors.modeFlight);
+  drawVehicleIcon(ctx, ax, ay, current.bearingDeg, activeColor, route.mode);
 }

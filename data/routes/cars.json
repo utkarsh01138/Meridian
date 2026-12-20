@@ -1,0 +1,85 @@
+[
+  {
+    "id": "car-tyo-hak",
+    "mode": "car",
+    "name": "Hakone Turnpike (Tokyo -> Mt. Fuji)",
+    "origin": "TYO",
+    "destination": "HAK",
+    "geometryType": "polyline",
+    "suggestedDurationMin": 75,
+    "waypoints": [
+      { "lat": 35.6762, "lon": 139.6503, "name": "Tokyo" },
+      { "lat": 35.4437, "lon": 139.6380, "name": "Yokohama" },
+      { "lat": 35.2556, "lon": 139.1550, "name": "Odawara" },
+      { "lat": 35.2324, "lon": 139.1069, "name": "Hakone-Yumoto" },
+      { "lat": 35.2039, "lon": 139.0294, "name": "Lake Ashi" }
+    ]
+  },
+  {
+    "id": "car-muc-inn",
+    "mode": "car",
+    "name": "Alpine Pass (Munich -> Innsbruck)",
+    "origin": "MUC",
+    "destination": "INN",
+    "geometryType": "polyline",
+    "suggestedDurationMin": 95,
+    "waypoints": [
+      { "lat": 48.1351, "lon": 11.5820, "name": "Munich" },
+      { "lat": 47.7286, "lon": 11.5612, "name": "Bad Tölz" },
+      { "lat": 47.4921, "lon": 11.0955, "name": "Garmisch-Partenkirchen" },
+      { "lat": 47.3292, "lon": 11.1892, "name": "Seefeld Pass" },
+      { "lat": 47.2692, "lon": 11.4041, "name": "Innsbruck" }
+    ]
+  },
+  {
+    "id": "car-rek-vik",
+    "mode": "car",
+    "name": "Iceland Ring Road South (Reykjavik -> Vik)",
+    "origin": "REK",
+    "destination": "VIK",
+    "geometryType": "polyline",
+    "suggestedDurationMin": 140,
+    "waypoints": [
+      { "lat": 64.1466, "lon": -21.9426, "name": "Reykjavik" },
+      { "lat": 63.9331, "lon": -20.9971, "name": "Selfoss" },
+      { "lat": 63.6156, "lon": -19.9886, "name": "Seljalandsfoss" },
+      { "lat": 63.5321, "lon": -19.5114, "name": "Skógafoss" },
+      { "lat": 63.4186, "lon": -19.0060, "name": "Vík í Mýrdal" }
+    ]
+  },
+  {
+    "id": "car-bom-goi",
+    "mode": "car",
+    "name": "Konkan Coastal Highway (Mumbai -> Goa)",
+    "origin": "BOM",
+    "destination": "GOI",
+    "geometryType": "polyline",
+    "suggestedDurationMin": 180,
+    "waypoints": [
+      { "lat": 19.0760, "lon": 72.8777, "name": "Mumbai" },
+      { "lat": 18.9894, "lon": 73.1175, "name": "Panvel" },
+      { "lat": 18.0819, "lon": 73.4216, "name": "Mahad" },
+      { "lat": 17.5303, "lon": 73.5162, "name": "Chiplun" },
+      { "lat": 16.9902, "lon": 73.3120, "name": "Ratnagiri" },
+      { "lat": 15.4909, "lon": 73.8278, "name": "Panaji (Goa)" }
+    ]
+  },
+  {
+    "id": "car-sfo-lax",
+    "mode": "car",
+    "name": "Pacific Coast Highway 1 (San Francisco -> LA)",
+    "origin": "SFO",
+    "destination": "LAX",
+    "geometryType": "polyline",
+    "suggestedDurationMin": 240,
+    "waypoints": [
+      { "lat": 37.7749, "lon": -122.4194, "name": "San Francisco" },
+      { "lat": 36.9741, "lon": -122.0308, "name": "Santa Cruz" },
+      { "lat": 36.6002, "lon": -121.8947, "name": "Monterey" },
+      { "lat": 36.2704, "lon": -121.8081, "name": "Big Sur" },
+      { "lat": 35.2828, "lon": -120.6596, "name": "San Luis Obispo" },
+      { "lat": 34.4208, "lon": -119.6982, "name": "Santa Barbara" },
+      { "lat": 34.0522, "lon": -118.2437, "name": "Los Angeles" }
+    ]
+  }
+]

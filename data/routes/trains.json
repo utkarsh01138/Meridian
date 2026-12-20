@@ -1,0 +1,107 @@
+[
+  {
+    "id": "trn-tyo-uky",
+    "mode": "train",
+    "name": "Tokaido Shinkansen (Tokyo -> Kyoto)",
+    "origin": "TYO",
+    "destination": "UKY",
+    "geometryType": "polyline",
+    "suggestedDurationMin": 135,
+    "waypoints": [
+      { "lat": 35.6812, "lon": 139.7671, "name": "Tokyo" },
+      { "lat": 35.5074, "lon": 139.6176, "name": "Shin-Yokohama" },
+      { "lat": 35.2564, "lon": 139.1553, "name": "Odawara" },
+      { "lat": 34.9717, "lon": 138.3891, "name": "Shizuoka" },
+      { "lat": 34.7037, "lon": 137.7344, "name": "Hamamatsu" },
+      { "lat": 35.1709, "lon": 136.8815, "name": "Nagoya" },
+      { "lat": 34.9858, "lon": 135.7588, "name": "Kyoto" }
+    ]
+  },
+  {
+    "id": "trn-lon-par",
+    "mode": "train",
+    "name": "Eurostar (London -> Paris)",
+    "origin": "LON",
+    "destination": "PAR",
+    "geometryType": "polyline",
+    "suggestedDurationMin": 135,
+    "waypoints": [
+      { "lat": 51.5313, "lon": -0.1261, "name": "London St Pancras" },
+      { "lat": 51.1433, "lon": 0.8756, "name": "Ashford" },
+      { "lat": 51.0972, "lon": 1.1325, "name": "Folkestone Tunnel" },
+      { "lat": 50.9014, "lon": 1.8117, "name": "Calais-Fréthun" },
+      { "lat": 50.6394, "lon": 3.0757, "name": "Lille Europe" },
+      { "lat": 49.8941, "lon": 2.2958, "name": "Amiens" },
+      { "lat": 48.8809, "lon": 2.3553, "name": "Paris Gare du Nord" }
+    ]
+  },
+  {
+    "id": "trn-zrh-mil",
+    "mode": "train",
+    "name": "Gotthard Panorama (Zurich -> Milan)",
+    "origin": "ZRH",
+    "destination": "MIL",
+    "geometryType": "polyline",
+    "suggestedDurationMin": 195,
+    "waypoints": [
+      { "lat": 47.3779, "lon": 8.5402, "name": "Zurich HB" },
+      { "lat": 47.0502, "lon": 8.3103, "name": "Lucerne" },
+      { "lat": 46.8439, "lon": 8.6442, "name": "Erstfeld" },
+      { "lat": 46.6333, "lon": 8.6167, "name": "Gotthard Base" },
+      { "lat": 46.1924, "lon": 9.0170, "name": "Bellinzona" },
+      { "lat": 46.0037, "lon": 8.9511, "name": "Lugano" },
+      { "lat": 45.8081, "lon": 9.0852, "name": "Como" },
+      { "lat": 45.4859, "lon": 9.2043, "name": "Milano Centrale" }
+    ]
+  },
+  {
+    "id": "trn-bom-pnq",
+    "mode": "train",
+    "name": "Deccan Queen (Mumbai -> Pune)",
+    "origin": "BOM",
+    "destination": "PNQ",
+    "geometryType": "polyline",
+    "suggestedDurationMin": 180,
+    "waypoints": [
+      { "lat": 18.9398, "lon": 72.8354, "name": "Mumbai CSMT" },
+      { "lat": 19.2403, "lon": 73.1305, "name": "Kalyan" },
+      { "lat": 18.9136, "lon": 73.3206, "name": "Karjat" },
+      { "lat": 18.7557, "lon": 73.4091, "name": "Lonavala (Bhor Ghat)" },
+      { "lat": 18.5289, "lon": 73.8744, "name": "Pune Junction" }
+    ]
+  },
+  {
+    "id": "trn-nyc-bos",
+    "mode": "train",
+    "name": "Northeast Corridor (New York -> Boston)",
+    "origin": "NYC",
+    "destination": "BOS",
+    "geometryType": "polyline",
+    "suggestedDurationMin": 210,
+    "waypoints": [
+      { "lat": 40.7506, "lon": -73.9935, "name": "New York Penn" },
+      { "lat": 41.2975, "lon": -72.9267, "name": "New Haven" },
+      { "lat": 41.8292, "lon": -71.4135, "name": "Providence" },
+      { "lat": 42.3519, "lon": -71.0552, "name": "Boston South" }
+    ]
+  },
+  {
+    "id": "trn-mow-vvo",
+    "mode": "train",
+    "name": "Trans-Siberian (Moscow -> Vladivostok)",
+    "origin": "MOW",
+    "destination": "VVO",
+    "geometryType": "polyline",
+    "suggestedDurationMin": 360,
+    "waypoints": [
+      { "lat": 55.7769, "lon": 37.6569, "name": "Moscow Yaroslavsky" },
+      { "lat": 56.3269, "lon": 44.0059, "name": "Nizhny Novgorod" },
+      { "lat": 56.8587, "lon": 60.6057, "name": "Yekaterinburg" },
+      { "lat": 55.0084, "lon": 82.9357, "name": "Novosibirsk" },
+      { "lat": 52.2869, "lon": 104.2806, "name": "Irkutsk (Lake Baikal)" },
+      { "lat": 52.0339, "lon": 113.5009, "name": "Chita" },
+      { "lat": 48.4802, "lon": 135.0719, "name": "Khabarovsk" },
+      { "lat": 43.1155, "lon": 131.8855, "name": "Vladivostok" }
+    ]
+  }
+]

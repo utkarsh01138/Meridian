@@ -3,6 +3,8 @@ import {
   buildFlightRoute,
   getAirports,
   getCuratedFlightRoutes,
+  getPolylineRoutes,
+  getRouteById,
   getSpaceMissions,
 } from '../routes';
 import curatedFlightsRaw from '../../../data/routes/flights.json';
@@ -43,5 +45,18 @@ describe('Phase 1 datasets & route loader', () => {
       'space-lunar',
       'space-mars',
     ]);
+  });
+
+  it('loads and computes distances for Train, Ship, and Car polylines', () => {
+    for (const mode of ['train', 'ship', 'car'] as const) {
+      const routes = getPolylineRoutes(mode);
+      expect(routes.length).toBeGreaterThanOrEqual(5);
+      for (const r of routes) {
+        expect(r.geometryType).toBe('polyline');
+        expect(r.waypoints.length).toBeGreaterThanOrEqual(3);
+        expect(r.distanceKm).toBeGreaterThan(20);
+        expect(getRouteById(r.id)?.id).toBe(r.id);
+      }
+    }
   });
 });

@@ -6,6 +6,9 @@
   let atlasCanvas = $state<HTMLCanvasElement | null>(null);
   let confirmWipe = $state(false);
   const flightStamps = $derived(journey.stamps.filter((s) => s.mode === 'flight'));
+  const trainStamps = $derived(journey.stamps.filter((s) => s.mode === 'train'));
+  const shipStamps = $derived(journey.stamps.filter((s) => s.mode === 'ship'));
+  const carStamps = $derived(journey.stamps.filter((s) => s.mode === 'car'));
   const spaceStamps = $derived(journey.stamps.filter((s) => s.mode === 'space'));
 
   const themes: { id: ThemeId; label: string; dot: string }[] = [
@@ -89,6 +92,24 @@
         </span>
       </div>
       <div class="mode-stat-line">
+        <span>Train</span>
+        <span>
+          {journey.statsByMode.train.hours.toFixed(1)}h · {Math.round(journey.statsByMode.train.km).toLocaleString()} km
+        </span>
+      </div>
+      <div class="mode-stat-line">
+        <span>Ship</span>
+        <span>
+          {journey.statsByMode.ship.hours.toFixed(1)}h · {Math.round(journey.statsByMode.ship.km).toLocaleString()} km
+        </span>
+      </div>
+      <div class="mode-stat-line">
+        <span>Car</span>
+        <span>
+          {journey.statsByMode.car.hours.toFixed(1)}h · {Math.round(journey.statsByMode.car.km).toLocaleString()} km
+        </span>
+      </div>
+      <div class="mode-stat-line">
         <span>Space</span>
         <span>
           {journey.statsByMode.space.hours.toFixed(1)}h · {Math.round(journey.statsByMode.space.km).toLocaleString()} km
@@ -110,6 +131,45 @@
             <span class="group-lbl">Flight · Passport Stamps</span>
             <div class="stamps-grid">
               {#each flightStamps as st (st.id)}
+                <div class="stamp-chip">
+                  <span class="stamp-code">{st.locationCode}</span>
+                  <span class="stamp-count">×{st.visitCount}</span>
+                </div>
+              {/each}
+            </div>
+          </div>
+        {/if}
+        {#if trainStamps.length > 0}
+          <div class="collectible-group">
+            <span class="group-lbl">Train · Railway Stickers</span>
+            <div class="stamps-grid">
+              {#each trainStamps as st (st.id)}
+                <div class="stamp-chip">
+                  <span class="stamp-code">{st.locationCode}</span>
+                  <span class="stamp-count">×{st.visitCount}</span>
+                </div>
+              {/each}
+            </div>
+          </div>
+        {/if}
+        {#if shipStamps.length > 0}
+          <div class="collectible-group">
+            <span class="group-lbl">Ship · Port Souvenirs</span>
+            <div class="stamps-grid">
+              {#each shipStamps as st (st.id)}
+                <div class="stamp-chip">
+                  <span class="stamp-code">{st.locationCode}</span>
+                  <span class="stamp-count">×{st.visitCount}</span>
+                </div>
+              {/each}
+            </div>
+          </div>
+        {/if}
+        {#if carStamps.length > 0}
+          <div class="collectible-group">
+            <span class="group-lbl">Car · Route Plates</span>
+            <div class="stamps-grid">
+              {#each carStamps as st (st.id)}
                 <div class="stamp-chip">
                   <span class="stamp-code">{st.locationCode}</span>
                   <span class="stamp-count">×{st.visitCount}</span>

@@ -182,6 +182,28 @@ class SynthEngine {
 
       sourcesToStop.push(noise, humOsc);
       nodesToClean.push(lp, bedGain, humGain);
+
+      // Rhythmic double-pulse track clack (da-dum... da-dum...) for Train mode
+      if (mode === 'train') {
+        const triggerClack = () => {
+          if (!this.ctx || !this.masterAmbientGain || this.muted) return;
+          const now = this.ctx.currentTime;
+          for (const offset of [0, 0.16]) {
+            const osc = this.ctx.createOscillator();
+            const g = this.ctx.createGain();
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(115, now + offset);
+            osc.frequency.exponentialRampToValueAtTime(52, now + offset + 0.06);
+            g.gain.setValueAtTime(0.0001, now + offset);
+            g.gain.linearRampToValueAtTime(0.08, now + offset + 0.008);
+            g.gain.exponentialRampToValueAtTime(0.0001, now + offset + 0.08);
+            osc.connect(g).connect(this.masterAmbientGain);
+            osc.start(now + offset);
+            osc.stop(now + offset + 0.09);
+          }
+        };
+        intervalId = setInterval(triggerClack, 1450);
+      }
     }
 
     this.activeStopFn = () => {

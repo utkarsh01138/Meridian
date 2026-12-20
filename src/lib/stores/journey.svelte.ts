@@ -33,8 +33,10 @@ import {
   computeFlightDurationMin,
   getAirports,
   getCuratedFlightRoutes,
+  getPolylineRoutes,
   getRandomFlightRoute,
   getReachableAirports,
+  getRouteById,
   getSpaceMissions,
   type SpaceMission,
 } from '../../modes/routes';
@@ -144,8 +146,8 @@ class JourneyStore {
     const byId = new Map(curated.map((r) => [r.id, r]));
     const routes: Route[] = [];
     for (const s of this.sessions) {
-      if (s.mode !== 'flight' || s.status !== 'arrived') continue;
-      const found = byId.get(s.routeId);
+      if (s.mode === 'space' || s.status !== 'arrived') continue;
+      const found = getRouteById(s.routeId) ?? byId.get(s.routeId);
       if (found) {
         routes.push(found);
       } else if (s.routeId.startsWith('flt-')) {
@@ -242,6 +244,13 @@ class JourneyStore {
     if (record.mode === 'space') {
       const mission = getSpaceMissions().find((m) => m.id === record.routeId);
       if (mission) this.selectedRoute = mission;
+    } else if (
+      record.mode === 'train' ||
+      record.mode === 'ship' ||
+      record.mode === 'car'
+    ) {
+      const poly = getRouteById(record.routeId);
+      if (poly) this.selectedRoute = poly;
     } else {
       const curated = getCuratedFlightRoutes().find(
         (r) => r.id === record.routeId,
@@ -266,7 +275,7 @@ class JourneyStore {
   }
 
   computeRealisticDurationMin(route: Route): number {
-    if (route.mode === 'space') {
+    if (route.mode !== 'flight') {
       return route.suggestedDurationMin;
     }
     return computeFlightDurationMin(route.distanceKm);
@@ -276,8 +285,10 @@ class JourneyStore {
     this.selectedMode = mode;
     if (mode === 'space') {
       const missions = getSpaceMissions();
-      this.selectedRoute = missions[1] ?? missions[0];
-      this.durationMin = this.selectedRoute.suggestedDurationMin;
+      this.setRoute(missions[1] ?? missions[0]);
+    } else if (mode === 'train' || mode === 'ship' || mode === 'car') {
+      const list = getPolylineRoutes(mode);
+      this.setRoute(list[0]);
     } else {
       const originLock =
         this.continuousTravel && this.currentLocationCode
@@ -316,6 +327,19 @@ class JourneyStore {
     if (this.selectedMode === 'space') {
       const missions = getSpaceMissions();
       this.setRoute(missions[Math.floor(Math.random() * missions.length)]);
+      return;
+    }
+    if (
+      this.selectedMode === 'train' ||
+      this.selectedMode === 'ship' ||
+      this.selectedMode === 'car'
+    ) {
+      const list = getPolylineRoutes(this.selectedMode).filter(
+        (r) => r.id !== this.selectedRoute.id,
+      );
+      if (list.length > 0) {
+        this.setRoute(list[Math.floor(Math.random() * list.length)]);
+      }
       return;
     }
 
@@ -665,6 +689,14 @@ class JourneyStore {
         getCuratedFlightRoutes().find((r) => r.origin === currentDest) ??
         getRandomFlightRoute();
       this.selectedRoute = next;
+    } else if (
+      this.selectedMode === 'train' ||
+      this.selectedMode === 'ship' ||
+      this.selectedMode === 'car'
+    ) {
+      const list = getPolylineRoutes(this.selectedMode);
+      const idx = list.findIndex((r) => r.id === this.selectedRoute.id);
+      this.setRoute(list[(idx + 1) % list.length]);
     } else {
       const missions = getSpaceMissions();
       const idx = missions.findIndex((m) => m.id === this.selectedRoute.id);
@@ -714,6 +746,9 @@ class JourneyStore {
     const routesMap = new Map<string, Route>();
     for (const r of getCuratedFlightRoutes()) routesMap.set(r.id, r);
     for (const m of getSpaceMissions()) routesMap.set(m.id, m);
+    for (const t of getPolylineRoutes('train')) routesMap.set(t.id, t);
+    for (const sh of getPolylineRoutes('ship')) routesMap.set(sh.id, sh);
+    for (const c of getPolylineRoutes('car')) routesMap.set(c.id, c);
     for (const r of this.completedFlightRoutes) routesMap.set(r.id, r);
 
     const csv = exportSessionsToCsv(this.sessions, routesMap);

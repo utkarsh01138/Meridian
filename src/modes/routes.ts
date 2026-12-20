@@ -1,8 +1,11 @@
 import airportsRaw from '../../data/routes/airports.json';
+import carsRaw from '../../data/routes/cars.json';
 import curatedFlightsRaw from '../../data/routes/flights.json';
+import shipsRaw from '../../data/routes/ships.json';
 import spaceMissionsRaw from '../../data/routes/space.json';
-import { haversineKm } from '../engine/pathMath';
-import type { Route } from '../engine/types';
+import trainsRaw from '../../data/routes/trains.json';
+import { computeCumulativeDistances, haversineKm } from '../engine/pathMath';
+import type { Route, TransportMode } from '../engine/types';
 
 export interface Airport {
   iata: string;
@@ -228,4 +231,39 @@ export function getSpaceMissions(): SpaceMission[] {
     ...m,
     waypoints: [],
   }));
+}
+
+type RawPolylineRoute = Omit<Route, 'distanceKm'>;
+
+function hydratePolylineRoutes(raw: RawPolylineRoute[]): Route[] {
+  return raw.map((r) => {
+    const cum = computeCumulativeDistances(r.waypoints);
+    const totalKm = cum.length > 0 ? Math.round(cum[cum.length - 1]) : 0;
+    return {
+      ...r,
+      distanceKm: totalKm,
+    };
+  });
+}
+
+const trainRoutes = hydratePolylineRoutes(trainsRaw as RawPolylineRoute[]);
+const shipRoutes = hydratePolylineRoutes(shipsRaw as RawPolylineRoute[]);
+const carRoutes = hydratePolylineRoutes(carsRaw as RawPolylineRoute[]);
+
+export function getPolylineRoutes(
+  mode: Extract<TransportMode, 'train' | 'ship' | 'car'>,
+): Route[] {
+  if (mode === 'train') return trainRoutes;
+  if (mode === 'ship') return shipRoutes;
+  return carRoutes;
+}
+
+export function getRouteById(id: string): Route | undefined {
+  return (
+    trainRoutes.find((r) => r.id === id) ??
+    shipRoutes.find((r) => r.id === id) ??
+    carRoutes.find((r) => r.id === id) ??
+    getSpaceMissions().find((m) => m.id === id) ??
+    getCuratedFlightRoutes().find((r) => r.id === id)
+  );
 }

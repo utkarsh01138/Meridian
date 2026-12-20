@@ -41,6 +41,7 @@
       let reachPreview: ReachPreview | null = null;
       if (
         journey.journeyState === 'IDLE' &&
+        journey.selectedMode === 'flight' &&
         journey.timeFilterEnabled
       ) {
         const originCode =
@@ -108,12 +109,12 @@
   });
 
   function handleBgWheel(e: WheelEvent) {
-    if (!journey.exploreAtlasOnly || journey.selectedMode !== 'flight') return;
+    if (!journey.exploreAtlasOnly || journey.selectedMode === 'space') return;
     bgCtrl.onWheel(e, journey);
   }
 
   function handleBgPointerDown(e: PointerEvent) {
-    if (!journey.exploreAtlasOnly || journey.selectedMode !== 'flight') return;
+    if (!journey.exploreAtlasOnly || journey.selectedMode === 'space') return;
     bgCtrl.onPointerDown(e);
     bgDragging = bgCtrl.isDragging;
   }

@@ -9,6 +9,9 @@ export interface ThemeColors {
   mapLine: string;
   modeFlight: string;
   modeSpace: string;
+  modeTrain: string;
+  modeShip: string;
+  modeCar: string;
 }
 
 export function readThemeColors(el: HTMLElement): ThemeColors {
@@ -27,6 +30,9 @@ export function readThemeColors(el: HTMLElement): ThemeColors {
     mapLine: get('--map-line', '#38bdf8'),
     modeFlight: get('--mode-flight', '#38bdf8'),
     modeSpace: get('--mode-space', '#a78bfa'),
+    modeTrain: get('--mode-train', '#fbbf24'),
+    modeShip: get('--mode-ship', '#2dd4bf'),
+    modeCar: get('--mode-car', '#34d399'),
   };
 }
 

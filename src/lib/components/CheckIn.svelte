@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Eye, Plane, Rocket, Search, Shuffle, Zap, Play } from '@lucide/svelte';
+  import { Car, Eye, Plane, Rocket, Search, Ship, Shuffle, TrainFront, Zap, Play } from '@lucide/svelte';
   import {
     CONTINENTS,
     getContinentForCountry,
@@ -11,6 +11,7 @@
     computeFlightDurationMin,
     getAirportByIata,
     getAirports,
+    getPolylineRoutes,
     getReachableAirports,
     getSpaceMissions,
     searchAirports,
@@ -19,6 +20,13 @@
 
   const spaceMissions = getSpaceMissions();
   const allAirports = getAirports();
+  const polylineRoutes = $derived(
+    journey.selectedMode === 'train' ||
+      journey.selectedMode === 'ship' ||
+      journey.selectedMode === 'car'
+      ? getPolylineRoutes(journey.selectedMode)
+      : [],
+  );
 
   let customOrigin = $state('DEL');
   let customDest = $state(journey.selectedRoute.destination);
@@ -181,16 +189,45 @@
           class="mode-pill"
           class:active={journey.selectedMode === 'flight'}
           onclick={() => journey.setMode('flight')}
+          title="Flight"
         >
-          <Plane size={16} />
+          <Plane size={15} />
           Flight
+        </button>
+        <button
+          class="mode-pill"
+          class:active={journey.selectedMode === 'train'}
+          onclick={() => journey.setMode('train')}
+          title="Train"
+        >
+          <TrainFront size={15} />
+          Train
+        </button>
+        <button
+          class="mode-pill"
+          class:active={journey.selectedMode === 'ship'}
+          onclick={() => journey.setMode('ship')}
+          title="Ship / Cruise"
+        >
+          <Ship size={15} />
+          Ship
+        </button>
+        <button
+          class="mode-pill"
+          class:active={journey.selectedMode === 'car'}
+          onclick={() => journey.setMode('car')}
+          title="Car"
+        >
+          <Car size={15} />
+          Car
         </button>
         <button
           class="mode-pill"
           class:active={journey.selectedMode === 'space'}
           onclick={() => journey.setMode('space')}
+          title="Space / Orbital"
         >
-          <Rocket size={16} />
+          <Rocket size={15} />
           Space
         </button>
       </div>
@@ -389,7 +426,7 @@
       {#if customError}
         <p class="error-text">{customError}</p>
       {/if}
-    {:else}
+    {:else if journey.selectedMode === 'space'}
       <select
         class="select-input"
         value={journey.selectedRoute.id}
@@ -406,6 +443,32 @@
           </option>
         {/each}
       </select>
+    {:else}
+      <select
+        class="select-input"
+        value={journey.selectedRoute.id}
+        onchange={(e) => {
+          const found = polylineRoutes.find(
+            (r) => r.id === (e.currentTarget as HTMLSelectElement).value,
+          );
+          if (found) journey.setRoute(found);
+        }}
+      >
+        {#each polylineRoutes as r (r.id)}
+          <option value={r.id}>
+            {r.origin} → {r.destination} · {r.name} ({r.distanceKm.toLocaleString()} km · {formatMins(r.suggestedDurationMin)})
+          </option>
+        {/each}
+      </select>
+      {#if journey.selectedRoute.waypoints.length > 2}
+        <p class="hint-text">
+          Via: {journey.selectedRoute.waypoints
+            .slice(1, -1)
+            .map((w) => w.name)
+            .filter(Boolean)
+            .join(' · ')}
+        </p>
+      {/if}
     {/if}
 
     <div class="route-summary">
@@ -534,23 +597,24 @@
 
   .mode-pills {
     display: flex;
+    flex-wrap: wrap;
     background: var(--bg);
     border: 1px solid var(--border);
     border-radius: 8px;
     padding: 3px;
-    gap: 4px;
+    gap: 3px;
   }
 
   .mode-pill {
     display: inline-flex;
     align-items: center;
-    gap: 0.4rem;
-    padding: 0.4rem 0.75rem;
+    gap: 0.35rem;
+    padding: 0.35rem 0.6rem;
     border-radius: 6px;
     border: none;
     background: transparent;
     color: var(--fg-muted);
-    font-size: 0.85rem;
+    font-size: 0.8rem;
     font-weight: 500;
     cursor: pointer;
   }

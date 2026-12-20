@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { PlaneTakeoff, Rocket, Zap, X } from '@lucide/svelte';
+  import { Car, PlaneTakeoff, Rocket, Ship, TrainFront, Zap, X } from '@lucide/svelte';
   import { PHASE1_MODES } from '../../modes';
   import { journey } from '../stores/journey.svelte';
 
@@ -26,6 +26,15 @@
       setTimeout(() => (countdownText = 'T-2...'), 450);
       setTimeout(() => (countdownText = 'T-1... LIFTOFF'), 900);
       setTimeout(() => void journey.completeBoarding(), 1350);
+    } else if (journey.selectedMode === 'train') {
+      countdownText = 'TICKET PUNCHED · ALL ABOARD';
+      setTimeout(() => void journey.completeBoarding(), 800);
+    } else if (journey.selectedMode === 'ship') {
+      countdownText = 'LINES CAST OFF · DEPARTING PORT';
+      setTimeout(() => void journey.completeBoarding(), 800);
+    } else if (journey.selectedMode === 'car') {
+      countdownText = 'ENGINE STARTED · IN DRIVE';
+      setTimeout(() => void journey.completeBoarding(), 800);
     } else {
       countdownText = 'CABIN DOORS CLOSED';
       setTimeout(() => void journey.completeBoarding(), 800);
@@ -35,7 +44,17 @@
 
 <section class="boarding-card">
   <span class="eyebrow">
-    {journey.selectedMode === 'space' ? 'PRE-LAUNCH SEQUENCE' : 'BOARDING PASS'}
+    {#if journey.selectedMode === 'space'}
+      PRE-LAUNCH SEQUENCE
+    {:else if journey.selectedMode === 'train'}
+      RAILWAY TICKET
+    {:else if journey.selectedMode === 'ship'}
+      MARITIME MANIFEST
+    {:else if journey.selectedMode === 'car'}
+      ROAD TRIP DISPATCH
+    {:else}
+      BOARDING PASS
+    {/if}
   </span>
 
   <div class="route-banner">
@@ -55,6 +74,12 @@
   >
     {#if journey.selectedMode === 'space'}
       <Rocket size={18} />
+    {:else if journey.selectedMode === 'train'}
+      <TrainFront size={18} />
+    {:else if journey.selectedMode === 'ship'}
+      <Ship size={18} />
+    {:else if journey.selectedMode === 'car'}
+      <Car size={18} />
     {:else}
       <PlaneTakeoff size={18} />
     {/if}

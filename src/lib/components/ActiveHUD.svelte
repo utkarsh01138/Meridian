@@ -12,7 +12,11 @@
     ZoomIn,
     ZoomOut,
   } from '@lucide/svelte';
-  import { hohmannTransferPoint, slerpGreatCircle } from '../../engine/pathMath';
+  import {
+    hohmannTransferPoint,
+    interpolatePolyline,
+    slerpGreatCircle,
+  } from '../../engine/pathMath';
   import { renderEarthCanvas } from '../../renderers/earthCanvas';
   import { MapInteractionController } from '../../renderers/mapInteraction';
   import { renderSpaceCanvas } from '../../renderers/spaceCanvas';
@@ -86,6 +90,57 @@
     };
   });
 
+  const polylineTelemetry = $derived.by(() => {
+    const p = journey.progress;
+    const wps = journey.selectedRoute.waypoints;
+    const pt = interpolatePolyline(wps, p);
+    const hdg = `${String(Math.round(pt.bearingDeg)).padStart(3, '0')}°`;
+    const wave = Math.sin(p * Math.PI * 24);
+
+    // Find next named waypoint ahead of current progress
+    let nextStop = journey.selectedRoute.destination;
+    if (wps.length > 2) {
+      const idx = Math.min(
+        wps.length - 1,
+        Math.floor(p * (wps.length - 1)) + 1,
+      );
+      nextStop = wps[idx]?.name ?? journey.selectedRoute.destination;
+    }
+
+    if (journey.selectedMode === 'train') {
+      const speedKmh = Math.round(165 + wave * 18);
+      return {
+        col1Label: 'SPEED',
+        col1Val: `${speedKmh} km/h`,
+        col2Label: 'NEXT STOP',
+        col2Val: nextStop,
+        col3Label: 'HEADING',
+        col3Val: hdg,
+      };
+    }
+    if (journey.selectedMode === 'ship') {
+      const speedKts = (18.5 + wave * 1.4).toFixed(1);
+      return {
+        col1Label: 'SPEED',
+        col1Val: `${speedKts} kts`,
+        col2Label: 'NEXT PORT',
+        col2Val: nextStop,
+        col3Label: 'HEADING',
+        col3Val: hdg,
+      };
+    }
+    // Car
+    const speedKmh = Math.round(88 + wave * 9);
+    return {
+      col1Label: 'SPEED',
+      col1Val: `${speedKmh} km/h`,
+      col2Label: 'NEXT WAYPOINT',
+      col2Val: nextStop,
+      col3Label: 'HEADING',
+      col3Val: hdg,
+    };
+  });
+
   function draw() {
     if (!canvasEl || journey.viewLayer === 'pure') return;
     if (journey.selectedMode === 'space') {
@@ -122,12 +177,12 @@
   });
 
   function handleWheel(e: WheelEvent) {
-    if (journey.selectedMode !== 'flight') return;
+    if (journey.selectedMode === 'space') return;
     mapCtrl.onWheel(e, journey);
   }
 
   function handlePointerDown(e: PointerEvent) {
-    if (journey.selectedMode !== 'flight') return;
+    if (journey.selectedMode === 'space') return;
     mapCtrl.onPointerDown(e);
     dragging = mapCtrl.isDragging;
   }
@@ -176,7 +231,7 @@
         onpointercancel={handlePointerUp}
       ></canvas>
 
-      {#if journey.selectedMode === 'flight'}
+      {#if journey.selectedMode !== 'space'}
         <div class="map-overlay-controls">
           <div class="cam-segmented" role="group" aria-label="Camera Mode">
             <button
@@ -273,7 +328,7 @@
           <span class="stat-label">VELOCITY</span>
           <span class="stat-val">{spaceTelemetry.velocity}</span>
         </div>
-      {:else}
+      {:else if journey.selectedMode === 'flight'}
         <div class="stat">
           <span class="stat-label">ALTITUDE</span>
           <span class="stat-val">{flightTelemetry.altitude}</span>
@@ -285,6 +340,19 @@
         <div class="stat">
           <span class="stat-label">HEADING</span>
           <span class="stat-val">{flightTelemetry.heading}</span>
+        </div>
+      {:else}
+        <div class="stat">
+          <span class="stat-label">{polylineTelemetry.col1Label}</span>
+          <span class="stat-val">{polylineTelemetry.col1Val}</span>
+        </div>
+        <div class="stat">
+          <span class="stat-label">{polylineTelemetry.col2Label}</span>
+          <span class="stat-val">{polylineTelemetry.col2Val}</span>
+        </div>
+        <div class="stat">
+          <span class="stat-label">{polylineTelemetry.col3Label}</span>
+          <span class="stat-val">{polylineTelemetry.col3Val}</span>
         </div>
       {/if}
       <div class="stat">
