@@ -51,7 +51,7 @@ import type { FrameMode, MapStyle } from '../../renderers/earthCanvas';
 
 export const TIME_SCALES = [1, 5, 15, 30, 60, 150, 300] as const;
 
-export type ViewLayer = 'map' | 'pure';
+export type ViewLayer = 'map' | 'cockpit' | 'pure';
 export type ThemeId =
   | 'default'
   | 'radar-green'
@@ -96,6 +96,7 @@ class JourneyStore {
 
   // UI & Travel preferences
   viewLayer = $state<ViewLayer>('map');
+  cockpitRain = $state<boolean>(false);
   theme = $state<ThemeId>('default');
   mapStyle = $state<MapStyle>('satellite');
   frameMode = $state<FrameMode>('framed');
@@ -563,7 +564,9 @@ class JourneyStore {
   }
 
   toggleViewLayer(): void {
-    this.viewLayer = this.viewLayer === 'map' ? 'pure' : 'map';
+    if (this.viewLayer === 'map') this.viewLayer = 'cockpit';
+    else if (this.viewLayer === 'cockpit') this.viewLayer = 'pure';
+    else this.viewLayer = 'map';
   }
 
   async startJourney(skipBoarding = false): Promise<void> {

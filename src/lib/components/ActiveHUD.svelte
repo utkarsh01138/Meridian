@@ -1,5 +1,6 @@
 <script lang="ts">
   import {
+    CloudRain,
     Crosshair,
     Eye,
     EyeOff,
@@ -17,6 +18,7 @@
     interpolatePolyline,
     slerpGreatCircle,
   } from '../../engine/pathMath';
+  import { renderCockpitCanvas } from '../../renderers/cockpitCanvas';
   import { renderEarthCanvas } from '../../renderers/earthCanvas';
   import { MapInteractionController } from '../../renderers/mapInteraction';
   import { renderSpaceCanvas } from '../../renderers/spaceCanvas';
@@ -24,6 +26,7 @@
 
   let canvasEl = $state<HTMLCanvasElement | null>(null);
   let dragging = $state(false);
+  let animTimeSec = 0;
   const mapCtrl = new MapInteractionController();
 
   const isPaused = $derived(journey.journeyState === 'PAUSED');
@@ -143,6 +146,22 @@
 
   function draw() {
     if (!canvasEl || journey.viewLayer === 'pure') return;
+
+    if (journey.viewLayer === 'cockpit') {
+      const reducedMotion =
+        typeof window !== 'undefined' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      renderCockpitCanvas(canvasEl, {
+        mode: journey.selectedMode,
+        route: journey.selectedRoute,
+        progress: journey.progress,
+        animTimeSec,
+        showRain: journey.cockpitRain,
+        reducedMotion,
+      });
+      return;
+    }
+
     if (journey.selectedMode === 'space') {
       renderSpaceCanvas(canvasEl, {
         mission: journey.activeSpaceMission,
@@ -173,16 +192,49 @@
     void journey.panX;
     void journey.panY;
     void journey.showAtlasOnMap;
+    void journey.cockpitRain;
     draw();
   });
 
+  // Low-CPU (~30fps) animation loop strictly for active First-Person Cockpit view
+  $effect(() => {
+    if (
+      journey.viewLayer !== 'cockpit' ||
+      journey.journeyState !== 'IN_TRANSIT'
+    ) {
+      return;
+    }
+    const reduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduced) return;
+
+    let rafId = 0;
+    let lastTs = performance.now();
+    let accum = 0;
+
+    const step = (ts: number) => {
+      const dt = (ts - lastTs) / 1000;
+      lastTs = ts;
+      accum += dt;
+      if (accum >= 0.033) {
+        animTimeSec += accum;
+        accum = 0;
+        draw();
+      }
+      rafId = requestAnimationFrame(step);
+    };
+    rafId = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(rafId);
+  });
+
   function handleWheel(e: WheelEvent) {
-    if (journey.selectedMode === 'space') return;
+    if (journey.viewLayer !== 'map' || journey.selectedMode === 'space') return;
     mapCtrl.onWheel(e, journey);
   }
 
   function handlePointerDown(e: PointerEvent) {
-    if (journey.selectedMode === 'space') return;
+    if (journey.viewLayer !== 'map' || journey.selectedMode === 'space') return;
     mapCtrl.onPointerDown(e);
     dragging = mapCtrl.isDragging;
   }
@@ -214,12 +266,15 @@
 </script>
 
 <section class="hud-shell" class:pure={journey.viewLayer === 'pure'}>
-  {#if journey.viewLayer === 'map'}
+  {#if journey.viewLayer !== 'pure'}
     <div
       class="canvas-wrap"
       class:dragging
+      class:cockpit-mode={journey.viewLayer === 'cockpit'}
       role="application"
-      aria-label="Interactive Map Viewport"
+      aria-label={journey.viewLayer === 'cockpit'
+        ? 'First-Person Window Viewport'
+        : 'Interactive Map Viewport'}
       onwheel={handleWheel}
     >
       <canvas
@@ -231,8 +286,25 @@
         onpointercancel={handlePointerUp}
       ></canvas>
 
-      {#if journey.selectedMode !== 'space'}
-        <div class="map-overlay-controls">
+      <div class="map-overlay-controls">
+        <div class="cam-segmented" role="group" aria-label="View Layer">
+          <button
+            class="cam-btn"
+            class:active={journey.viewLayer === 'map'}
+            onclick={() => (journey.viewLayer = 'map')}
+          >
+            Map
+          </button>
+          <button
+            class="cam-btn"
+            class:active={journey.viewLayer === 'cockpit'}
+            onclick={() => (journey.viewLayer = 'cockpit')}
+          >
+            Window
+          </button>
+        </div>
+
+        {#if journey.viewLayer === 'map' && journey.selectedMode !== 'space'}
           <div class="cam-segmented" role="group" aria-label="Camera Mode">
             <button
               class="cam-btn"
@@ -294,8 +366,18 @@
               </button>
             {/if}
           </div>
-        </div>
-      {/if}
+        {:else if journey.viewLayer === 'cockpit' && journey.selectedMode === 'car'}
+          <button
+            class="rain-chip"
+            class:active={journey.cockpitRain}
+            onclick={() => (journey.cockpitRain = !journey.cockpitRain)}
+            title="Toggle rain on windshield"
+          >
+            <CloudRain size={13} />
+            Rain
+          </button>
+        {/if}
+      </div>
 
       {#if isPaused}
         <div class="paused-badge">PAUSED</div>
@@ -407,14 +489,17 @@
       <button
         class="ctrl-btn"
         onclick={() => journey.toggleViewLayer()}
-        title="V: Toggle Pure Mode"
+        title="V: Cycle View (Map → Window → Pure)"
       >
         {#if journey.viewLayer === 'pure'}
           <Eye size={16} />
           Map
-        {:else}
+        {:else if journey.viewLayer === 'cockpit'}
           <EyeOff size={16} />
           Pure
+        {:else}
+          <Eye size={16} />
+          Window
         {/if}
       </button>
 
@@ -467,6 +552,10 @@
 
   .canvas-wrap.dragging {
     cursor: grabbing;
+  }
+
+  .canvas-wrap.cockpit-mode {
+    cursor: default;
   }
 
   .telemetry-canvas {
@@ -542,6 +631,27 @@
   .map-icon-btn:hover,
   .cam-btn:hover {
     color: var(--fg);
+  }
+
+  .rain-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    background: rgba(7, 11, 18, 0.82);
+    backdrop-filter: blur(10px);
+    border: 1px solid var(--border-bright);
+    border-radius: 8px;
+    color: var(--fg-muted);
+    padding: 0.3rem 0.6rem;
+    font-size: 0.74rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .rain-chip.active {
+    border-color: var(--accent);
+    background: var(--accent-dim);
+    color: var(--accent);
   }
 
   .hud-bar {
