@@ -5,6 +5,7 @@
   import ArrivedModal from './lib/components/ArrivedModal.svelte';
   import BoardingRitual from './lib/components/BoardingRitual.svelte';
   import CheckIn from './lib/components/CheckIn.svelte';
+  import PassportModal from './lib/components/PassportModal.svelte';
   import Sidebar from './lib/components/Sidebar.svelte';
   import { journey } from './lib/stores/journey.svelte';
   import { getAirportByIata, getReachableAirports } from './modes/routes';
@@ -153,6 +154,8 @@
       journey.toggleViewLayer();
     } else if (e.key === 'a' || e.key === 'A') {
       journey.sidebarOpen = !journey.sidebarOpen;
+    } else if (e.key === 'p' || e.key === 'P') {
+      journey.passportOpen = !journey.passportOpen;
     } else if (e.key === 'f' || e.key === 'F') {
       if (!document.fullscreenElement) {
         void document.documentElement.requestFullscreen?.();
@@ -195,7 +198,7 @@
         <span class="dev-pill">{journey.timeScale}× DEV</span>
       {:else}
         <span class="hotkey-hint">
-          <kbd>Space</kbd> <kbd>M</kbd> <kbd>V</kbd> <kbd>F</kbd> <kbd>A</kbd>
+          <kbd>Space</kbd> <kbd>M</kbd> <kbd>V</kbd> <kbd>F</kbd> <kbd>A</kbd> <kbd>P</kbd>
         </span>
       {/if}
     </div>
@@ -268,6 +271,7 @@
   </main>
 
   <Sidebar />
+  <PassportModal />
 </div>
 
 <style>

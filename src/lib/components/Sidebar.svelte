@@ -1,11 +1,24 @@
 <script lang="ts">
-  import { Download, Globe, Layers, Palette, Stamp, Trash2, Volume2, X } from '@lucide/svelte';
+  import { BookOpen, Download, Globe, Layers, Palette, Stamp, Trash2, Upload, Volume2, X } from '@lucide/svelte';
   import AvionicsSelect from './AvionicsSelect.svelte';
   import { renderEarthCanvas } from '../../renderers/earthCanvas';
   import { journey, TIME_SCALES, type ThemeId } from '../stores/journey.svelte';
 
   let atlasCanvas = $state<HTMLCanvasElement | null>(null);
   let confirmWipe = $state(false);
+  let importStatus = $state('');
+  let fileInputEl = $state<HTMLInputElement | null>(null);
+
+  async function handleImportFile(e: Event) {
+    const file = (e.currentTarget as HTMLInputElement).files?.[0];
+    if (!file) return;
+    try {
+      const res = await journey.importBackupFile(file);
+      importStatus = `Imported ${res.sessions} sessions, ${res.stamps} stamps, ${res.voyages} voyages.`;
+    } catch (err) {
+      importStatus = err instanceof Error ? err.message : 'Invalid backup file.';
+    }
+  }
   const flightStamps = $derived(journey.stamps.filter((s) => s.mode === 'flight'));
   const trainStamps = $derived(journey.stamps.filter((s) => s.mode === 'train'));
   const shipStamps = $derived(journey.stamps.filter((s) => s.mode === 'ship'));
@@ -123,7 +136,20 @@
     </div>
 
     <div class="drawer-section">
-      <h3><Stamp size={15} /> Collectibles ({journey.stamps.length})</h3>
+      <div class="section-head-row">
+        <h3><Stamp size={15} /> Collectibles ({journey.stamps.length})</h3>
+        <button
+          class="open-passport-btn"
+          onclick={() => {
+            journey.sidebarOpen = false;
+            journey.passportTab = 'passport';
+            journey.passportOpen = true;
+          }}
+        >
+          <BookOpen size={13} />
+          Open Passport
+        </button>
+      </div>
       {#if journey.stamps.length === 0}
         <p class="muted">Complete a journey to earn your first stamp or patch.</p>
       {:else}
@@ -342,15 +368,31 @@
       </div>
     </div>
 
-    <div class="drawer-section export-row">
-      <button class="export-btn" onclick={() => journey.exportCsv()}>
-        <Download size={14} />
-        Export CSV
-      </button>
-      <button class="export-btn" onclick={() => journey.exportJson()}>
-        <Download size={14} />
-        Backup JSON
-      </button>
+    <div class="drawer-section export-col">
+      <div class="export-row">
+        <button class="export-btn" onclick={() => journey.exportCsv()}>
+          <Download size={14} />
+          Export CSV
+        </button>
+        <button class="export-btn" onclick={() => journey.exportJson()}>
+          <Download size={14} />
+          Backup JSON
+        </button>
+        <button class="export-btn" onclick={() => fileInputEl?.click()}>
+          <Upload size={14} />
+          Import
+        </button>
+      </div>
+      <input
+        bind:this={fileInputEl}
+        type="file"
+        accept=".json,application/json"
+        class="hidden-file"
+        onchange={handleImportFile}
+      />
+      {#if importStatus}
+        <p class="import-status">{importStatus}</p>
+      {/if}
     </div>
   </aside>
 {/if}
@@ -708,5 +750,47 @@
   .slider-row input[type='range'] {
     width: 130px;
     accent-color: var(--accent);
+  }
+
+  .section-head-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 0.45rem;
+  }
+
+  .section-head-row h3 {
+    margin: 0;
+  }
+
+  .open-passport-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    background: var(--accent-dim);
+    border: 1px solid var(--accent);
+    color: var(--accent);
+    border-radius: 6px;
+    padding: 0.22rem 0.5rem;
+    font-size: 0.72rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .export-col {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    margin-top: auto;
+  }
+
+  .hidden-file {
+    display: none;
+  }
+
+  .import-status {
+    margin: 0;
+    font-size: 0.75rem;
+    color: var(--accent);
   }
 </style>

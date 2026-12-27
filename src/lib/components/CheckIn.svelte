@@ -110,6 +110,9 @@
 
   const spaceDurationPresets = [15, 25, 45, 60, 90, 120];
   const tagPresets = ['Coding', 'Study', 'Reading', 'Writing', 'Research'];
+  const activeVoyages = $derived(
+    journey.voyages.filter((v) => v.status === 'active'),
+  );
 
   function syncDropdownsToIata(iata: string) {
     const apt = getAirportByIata(iata);
@@ -490,6 +493,27 @@
           </button>
         {/each}
       </div>
+    </div>
+  {/if}
+
+  {#if activeVoyages.length > 0}
+    <div class="section-block">
+      <div class="label-row">
+        <span class="field-label">Voyage (Optional)</span>
+      </div>
+      <AvionicsSelect
+        compact
+        ariaLabel="Attach to Active Voyage"
+        value={journey.selectedVoyageId ?? ''}
+        options={[
+          { value: '', label: 'Standalone Trip' },
+          ...activeVoyages.map((v) => ({
+            value: v.id,
+            label: `${v.callsign} · ${v.title} (${v.completedDistanceKm.toLocaleString()}/${v.totalDistanceKm.toLocaleString()} km)`,
+          })),
+        ]}
+        onchange={(val) => (journey.selectedVoyageId = val || undefined)}
+      />
     </div>
   {/if}
 

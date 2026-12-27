@@ -11,7 +11,8 @@ import {
   startLayover,
 } from '../stateMachine';
 import { evaluateRecovery } from '../recovery';
-import { exportSessionsToCsv } from '../../db/export';
+import { exportSessionsToCsv, createJsonBackup } from '../../db/export';
+import { parseMeridianBackup } from '../../db/import';
 
 describe('stateMachine & recovery', () => {
   it('transitions through BOARDING -> IN_TRANSIT -> PAUSED -> IN_TRANSIT -> ARRIVED -> LAYOVER', () => {
@@ -148,5 +149,29 @@ describe('stateMachine & recovery', () => {
     );
     expect(lines[1]).toContain('2026-12-04T09:00:00.000Z');
     expect(lines[1]).toContain('"Clean flight, no pauses"');
+  });
+
+  it('round-trips JSON backup export and parse', () => {
+    const json = createJsonBackup({
+      sessions: [],
+      voyages: [],
+      tags: [],
+      stamps: [
+        {
+          id: 'stamp_HND',
+          locationCode: 'HND',
+          locationName: 'Tokyo',
+          mode: 'flight',
+          firstVisitedAt: 1000,
+          visitCount: 2,
+        },
+      ],
+      unlocked: [],
+    });
+    const parsed = parseMeridianBackup(json);
+    expect(parsed.schemaVersion).toBe(1);
+    expect(parsed.stamps).toHaveLength(1);
+    expect(parsed.stamps[0].locationCode).toBe('HND');
+    expect(() => parseMeridianBackup('{"schemaVersion":99}')).toThrow();
   });
 });

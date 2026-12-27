@@ -1,5 +1,10 @@
 import { synthEngine } from '../../audio/synthEngine';
 import { createJsonBackup, exportSessionsToCsv } from '../../db/export';
+import {
+  parseMeridianBackup,
+  restoreMeridianBackup,
+  type ImportSummary,
+} from '../../db/import';
 import { db } from '../../db/schema';
 import {
   clearActiveSession,
@@ -26,6 +31,7 @@ import type {
   PassportStamp,
   Route,
   TransportMode,
+  Voyage,
 } from '../../engine/types';
 import { PHASE1_MODES } from '../../modes';
 import {
@@ -103,11 +109,15 @@ class JourneyStore {
   rangeMaxMin = $state<number>(120);
   timeFilterEnabled = $state<boolean>(true);
   sidebarOpen = $state<boolean>(false);
+  passportOpen = $state<boolean>(false);
+  passportTab = $state<'passport' | 'voyages' | 'ranks'>('passport');
+  selectedVoyageId = $state<string | undefined>(undefined);
   lastCompletedSession = $state<FocusSession | null>(null);
 
   // Persisted history
   sessions = $state<FocusSession[]>([]);
   stamps = $state<PassportStamp[]>([]);
+  voyages = $state<Voyage[]>([]);
 
   private worker: Worker | null = null;
   private initialized = false;
@@ -272,6 +282,7 @@ class JourneyStore {
     all.sort((a, b) => b.endTimestamp - a.endTimestamp);
     this.sessions = all;
     this.stamps = await db.stamps.toArray();
+    this.voyages = await db.voyages.toArray();
   }
 
   computeRealisticDurationMin(route: Route): number {
@@ -378,7 +389,73 @@ class JourneyStore {
   async clearHistory(): Promise<void> {
     await db.sessions.clear();
     await db.stamps.clear();
+    await db.voyages.clear();
+    this.selectedVoyageId = undefined;
     await this.loadHistory();
+  }
+
+  async createVoyage(params: {
+    title: string;
+    callsign: string;
+    mode: TransportMode;
+    routeId: string;
+    totalDistanceKm: number;
+  }): Promise<Voyage> {
+    const voyage: Voyage = {
+      id: `voy-${crypto.randomUUID().slice(0, 8)}`,
+      title: params.title.trim() || 'Untitled Voyage',
+      callsign: params.callsign.trim().toUpperCase() || 'MRD-01',
+      tagColor: '#38bdf8',
+      mode: params.mode,
+      routeId: params.routeId,
+      totalDistanceKm: Math.max(10, params.totalDistanceKm),
+      completedDistanceKm: 0,
+      sessionIds: [],
+      status: 'active',
+    };
+    await db.voyages.put(voyage);
+    await this.loadHistory();
+    return voyage;
+  }
+
+  private async advanceVoyage(
+    voyageId: string,
+    sessionId: string,
+    distanceKm: number,
+  ): Promise<void> {
+    const v = await db.voyages.get(voyageId);
+    if (!v) return;
+    const nextDist = Math.min(
+      v.totalDistanceKm,
+      Math.round(v.completedDistanceKm + distanceKm),
+    );
+    const nextStatus =
+      nextDist >= v.totalDistanceKm ? 'completed' : 'active';
+    await db.voyages.update(voyageId, {
+      completedDistanceKm: nextDist,
+      sessionIds: [...v.sessionIds, sessionId],
+      status: nextStatus,
+    });
+  }
+
+  launchVoyageLeg(voyage: Voyage): void {
+    this.setMode(voyage.mode);
+    const found = getRouteById(voyage.routeId);
+    if (found) {
+      this.setRoute(found);
+    }
+    this.selectedVoyageId = voyage.id;
+    this.passportOpen = false;
+    this.sidebarOpen = false;
+  }
+
+  async importBackupFile(file: File): Promise<ImportSummary> {
+    const text = await file.text();
+    const parsed = parseMeridianBackup(text);
+    const summary = await restoreMeridianBackup(parsed);
+    await this.loadHistory();
+    this.syncOriginToCurrentLocation();
+    return summary;
   }
 
   toggleFrameMode(): void {
@@ -496,6 +573,7 @@ class JourneyStore {
 
     const record = createSessionRecord({
       id: crypto.randomUUID(),
+      voyageId: this.selectedVoyageId,
       mode: this.selectedMode,
       vehicleId: modeCfg?.defaultVehicleId ?? 'default_flight',
       routeId: this.selectedRoute.id,
@@ -580,6 +658,13 @@ class JourneyStore {
     };
 
     await db.sessions.put(session);
+    if (session.voyageId) {
+      await this.advanceVoyage(
+        session.voyageId,
+        session.id,
+        session.distanceCoveredKm,
+      );
+    }
     await this.awardPassportStamp();
     await clearActiveSession();
     await this.loadHistory();
@@ -643,6 +728,13 @@ class JourneyStore {
     };
 
     await db.sessions.put(session);
+    if (session.voyageId && status === 'diverted') {
+      await this.advanceVoyage(
+        session.voyageId,
+        session.id,
+        session.distanceCoveredKm,
+      );
+    }
     await clearActiveSession();
     await this.loadHistory();
     this.resetToIdle();
